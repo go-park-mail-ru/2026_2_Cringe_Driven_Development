@@ -173,6 +173,21 @@ func (mr *MockRepositoryMockRecorder) Get(arg0, arg1, arg2 any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockRepository)(nil).Get), arg0, arg1, arg2)
 }
 
+// GetPublicLink mocks base method.
+func (m *MockRepository) GetPublicLink(ctx context.Context, id, ownerID int64) (*string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetPublicLink", ctx, id, ownerID)
+	ret0, _ := ret[0].(*string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetPublicLink indicates an expected call of GetPublicLink.
+func (mr *MockRepositoryMockRecorder) GetPublicLink(ctx, id, ownerID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPublicLink", reflect.TypeOf((*MockRepository)(nil).GetPublicLink), ctx, id, ownerID)
+}
+
 // GetReadable mocks base method.
 func (m *MockRepository) GetReadable(ctx context.Context, id, userID int64, includeCommentCounts bool) (domain.Notebook, error) {
 	m.ctrl.T.Helper()
@@ -248,19 +263,18 @@ func (mr *MockRepositoryMockRecorder) ListPage(arg0, arg1, arg2 any) *gomock.Cal
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPage", reflect.TypeOf((*MockRepository)(nil).ListPage), arg0, arg1, arg2)
 }
 
-// PutSharing mocks base method.
-func (m *MockRepository) PutSharing(ctx context.Context, id, ownerID int64, link bool, readers []domain.NotebookReader) (domain.SharingSettings, error) {
+// PatchSharing mocks base method.
+func (m *MockRepository) PatchSharing(ctx context.Context, id, ownerID, readerID int64, role *domain.ShareRole) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "PutSharing", ctx, id, ownerID, link, readers)
-	ret0, _ := ret[0].(domain.SharingSettings)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret := m.ctrl.Call(m, "PatchSharing", ctx, id, ownerID, readerID, role)
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
-// PutSharing indicates an expected call of PutSharing.
-func (mr *MockRepositoryMockRecorder) PutSharing(ctx, id, ownerID, link, readers any) *gomock.Call {
+// PatchSharing indicates an expected call of PatchSharing.
+func (mr *MockRepositoryMockRecorder) PatchSharing(ctx, id, ownerID, readerID, role any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PutSharing", reflect.TypeOf((*MockRepository)(nil).PutSharing), ctx, id, ownerID, link, readers)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PatchSharing", reflect.TypeOf((*MockRepository)(nil).PatchSharing), ctx, id, ownerID, readerID, role)
 }
 
 // Rename mocks base method.
@@ -276,6 +290,21 @@ func (m *MockRepository) Rename(arg0 context.Context, arg1, arg2 int64, arg3 str
 func (mr *MockRepositoryMockRecorder) Rename(arg0, arg1, arg2, arg3 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Rename", reflect.TypeOf((*MockRepository)(nil).Rename), arg0, arg1, arg2, arg3)
+}
+
+// SetPublicLink mocks base method.
+func (m *MockRepository) SetPublicLink(ctx context.Context, id, ownerID int64, enabled bool) (*string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetPublicLink", ctx, id, ownerID, enabled)
+	ret0, _ := ret[0].(*string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SetPublicLink indicates an expected call of SetPublicLink.
+func (mr *MockRepositoryMockRecorder) SetPublicLink(ctx, id, ownerID, enabled any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetPublicLink", reflect.TypeOf((*MockRepository)(nil).SetPublicLink), ctx, id, ownerID, enabled)
 }
 
 // UpdateComment mocks base method.

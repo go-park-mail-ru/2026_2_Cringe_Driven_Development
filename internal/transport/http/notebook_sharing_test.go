@@ -97,9 +97,9 @@ func TestNotebookSharingAndCloneHandlers(t *testing.T) {
 	}{
 		{"get sharing", "GET", "/sharing", "", nil, 200},
 		{"get denied", "GET", "/sharing", "", notebookusecase.ErrNotebookNotFound, 404},
-		{"put sharing", "PUT", "/sharing", `{"link":false,"readers":[{"login":"reader","role":"commenter"}]}`, nil, 200},
-		{"put unknown login", "PUT", "/sharing", `{"link":false,"readers":[{"login":"reader","role":"commenter"}]}`, notebookusecase.ErrUnknownLogin, 400},
-		{"put denied", "PUT", "/sharing", `{"link":false,"readers":[{"login":"reader","role":"commenter"}]}`, notebookusecase.ErrNotebookNotFound, 404},
+		{"patch sharing", "PATCH", "/sharing", `{"login":"reader","role":"commenter"}`, nil, 204},
+		{"patch unknown login", "PATCH", "/sharing", `{"login":"reader","role":"commenter"}`, notebookusecase.ErrUnknownLogin, 400},
+		{"patch denied", "PATCH", "/sharing", `{"login":"reader","role":"commenter"}`, notebookusecase.ErrNotebookNotFound, 404},
 		{"clone", "POST", "/clone", `{"name":"copy"}`, nil, 201},
 		{"clone denied", "POST", "/clone", `{"name":"copy"}`, notebookusecase.ErrNotebookNotFound, 404},
 		{"clone invalid name", "POST", "/clone", `{"name":"copy"}`, notebookusecase.ErrInvalidName, 400},
@@ -112,8 +112,8 @@ func TestNotebookSharingAndCloneHandlers(t *testing.T) {
 			switch tc.method {
 			case "GET":
 				f.notebooks.EXPECT().GetSharing(gomock.Any(), int64(42), int64(1)).Return(settings, tc.err)
-			case "PUT":
-				f.notebooks.EXPECT().PutSharing(gomock.Any(), int64(42), int64(1), false, []domain.NotebookReader{{Login: "reader", Role: domain.RoleCommenter}}).Return(settings, tc.err)
+			case "PATCH":
+				f.notebooks.EXPECT().PatchSharing(gomock.Any(), int64(42), int64(1), "reader", gomock.Any()).Return(tc.err)
 			default:
 				f.notebooks.EXPECT().Clone(gomock.Any(), int64(42), int64(1), "copy").Return(domain.Notebook{ID: 43, Name: "copy", Access: domain.AccessFor(1, 1)}, tc.err)
 			}
@@ -138,7 +138,7 @@ func TestNotebookSharingAndCloneHandlers(t *testing.T) {
 
 func TestNotebookSharingAndCloneRequireSession(t *testing.T) {
 	for _, tc := range []struct{ method, path, body string }{
-		{"GET", "/sharing", ""}, {"PUT", "/sharing", `{"link":false,"readers":[]}`}, {"POST", "/clone", `{"name":"copy"}`},
+		{"GET", "/sharing", ""}, {"PATCH", "/sharing", `{"login":"reader","role":null}`}, {"POST", "/clone", `{"name":"copy"}`},
 	} {
 		f := newRouterFixture(t)
 		req := httptest.NewRequest(tc.method, BaseURL+"/notebooks/42"+tc.path, strings.NewReader(tc.body))

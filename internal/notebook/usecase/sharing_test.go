@@ -29,20 +29,15 @@ func TestNotebookNameUnicodeLimit(t *testing.T) {
 	}
 }
 
-func TestValidateSharingRoles(t *testing.T) {
-	for _, tc := range []struct {
-		input []domain.NotebookReader
-		valid bool
-	}{
-		{nil, true},
-		{[]domain.NotebookReader{{Login: "Reader_1", Role: domain.RoleViewer}}, true},
-		{[]domain.NotebookReader{{Login: "reader", Role: "owner"}}, false},
-		{[]domain.NotebookReader{{Login: "bad login", Role: domain.RoleCommenter}}, false},
-		{make([]domain.NotebookReader, 101), false},
-	} {
-		if err := ValidateSharing(tc.input); (err == nil) != tc.valid {
-			t.Errorf("ValidateSharing(%v) = %v", tc.input, err)
-		}
+func TestPatchSharingRejectsInvalidLoginOrRole(t *testing.T) {
+	repo := NewMockRepository(gomock.NewController(t))
+	uc := NewNotebookUsecase(repo, NoActiveSessions{}, nil)
+	repo.EXPECT().CheckOwner(gomock.Any(), int64(42), int64(7)).Times(2)
+	if err := uc.PatchSharing(t.Context(), 42, 7, "bad login", new(domain.RoleViewer)); !errors.Is(err, ErrInvalidSharing) {
+		t.Fatal(err)
+	}
+	if err := uc.PatchSharing(t.Context(), 42, 7, "reader", new(domain.ShareRole("owner"))); !errors.Is(err, ErrInvalidSharing) {
+		t.Fatal(err)
 	}
 }
 

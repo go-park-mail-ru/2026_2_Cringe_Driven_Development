@@ -14,7 +14,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/pgtest"
 )
 
-func TestSharingReadMatrixAndAtomicReplacement(t *testing.T) {
+func TestSharingReadMatrixAndSingleReaderUpdates(t *testing.T) {
 	repo, pool := testRepository(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO identity.users(id,login,password_hash) OVERRIDING SYSTEM VALUE VALUES(2,'Reader','hash'),(3,'Other','hash')`); err != nil {
@@ -25,9 +25,17 @@ func TestSharingReadMatrixAndAtomicReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grants := []domain.NotebookReader{{Login: "reader", Role: domain.RoleViewer}, {Login: "READER", Role: domain.RoleCommenter}, {Login: "owner", Role: domain.RoleViewer}}
-	settings, err := uc.PutSharing(ctx, n.ID, 1, true, grants)
-	if err != nil || settings.LinkToken == nil || len(settings.Readers) != 1 || settings.Readers[0].Role != domain.RoleCommenter {
+	for _, grant := range []domain.NotebookReader{{Login: "reader", Role: domain.RoleViewer}, {Login: "READER", Role: domain.RoleCommenter}, {Login: "owner", Role: domain.RoleViewer}} {
+		if err = uc.PatchSharing(ctx, n.ID, 1, grant.Login, &grant.Role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	token, err := uc.SetPublicLink(ctx, n.ID, 1, true)
+	if err != nil || token == nil {
+		t.Fatal(token, err)
+	}
+	settings, err := uc.GetSharing(ctx, n.ID, 1)
+	if err != nil || len(settings.Readers) != 1 || settings.Readers[0].Role != domain.RoleCommenter {
 		t.Fatalf("sharing: %+v %v", settings, err)
 	}
 	for _, user := range []int64{0, 1, 2, 3} {
@@ -36,25 +44,17 @@ func TestSharingReadMatrixAndAtomicReplacement(t *testing.T) {
 		if (e == nil) != want || (want && (!got.Access.CanClone || !got.Access.CanComment || got.Access.CanEdit != (user == 1))) {
 			t.Fatalf("user %d: %+v %v", user, got.Access, e)
 		}
-		shared, e := uc.GetShared(ctx, *settings.LinkToken, user, true)
+		shared, e := uc.GetShared(ctx, *token, user, true)
 		if (e == nil) != (user > 0) || (user == 3 && shared.Access != (domain.NotebookAccess{})) {
 			t.Fatalf("shared user %d: %+v %v", user, shared.Access, e)
 		}
 	}
-	before, err := uc.PutSharing(ctx, n.ID, 1, true, []domain.NotebookReader{{Login: "Reader", Role: domain.RoleViewer}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	repeated, err := uc.PutSharing(ctx, n.ID, 1, true, []domain.NotebookReader{{Login: "Reader", Role: domain.RoleCommenter}, {Login: "READER", Role: domain.RoleViewer}})
-	if err != nil || !reflect.DeepEqual(before, repeated) {
-		t.Fatalf("non-idempotent PUT: %+v %v", repeated, err)
-	}
-	if _, err = uc.PutSharing(ctx, n.ID, 1, false, []domain.NotebookReader{{Login: "Other", Role: domain.RoleViewer}, {Login: "missing", Role: domain.RoleViewer}}); !errors.Is(err, usecase.ErrUnknownLogin) {
+	if err = uc.PatchSharing(ctx, n.ID, 1, "missing", new(domain.RoleViewer)); !errors.Is(err, usecase.ErrUnknownLogin) {
 		t.Fatal(err)
 	}
 	after, err := uc.GetSharing(ctx, n.ID, 1)
-	if err != nil || !reflect.DeepEqual(before, after) {
-		t.Fatalf("partial replacement: %+v %v", after, err)
+	if err != nil || !reflect.DeepEqual(settings, after) {
+		t.Fatalf("unknown login changed sharing: %+v %v", after, err)
 	}
 	if _, err = pool.Exec(ctx, `UPDATE identity.users SET login='Renamed' WHERE id=2`); err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestSharingReadMatrixAndAtomicReplacement(t *testing.T) {
 	if _, err = uc.Get(ctx, n.ID, 2); err != nil {
 		t.Fatal("rename lost access", err)
 	}
-	if _, err = uc.PutSharing(ctx, n.ID, 1, false, nil); err != nil {
+	if err = uc.PatchSharing(ctx, n.ID, 1, "renamed", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = uc.Get(ctx, n.ID, 2); !errors.Is(err, usecase.ErrNotebookNotFound) {
@@ -90,7 +90,7 @@ func TestCloneCompleteIndependentDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, nil, usecase.WithUsers(pgtest.UsersFixture{DB: repo.db}))
-	if _, err = uc.PutSharing(ctx, src.ID, 1, false, []domain.NotebookReader{{Login: "reader", Role: domain.RoleViewer}}); err != nil {
+	if err = uc.PatchSharing(ctx, src.ID, 1, "reader", new(domain.RoleViewer)); err != nil {
 		t.Fatal(err)
 	}
 	clone, err := uc.Clone(ctx, src.ID, 2, "  копия 😀  ")
@@ -175,7 +175,7 @@ func TestSharingMigrationPreservesExistingNotebook(t *testing.T) {
 		t.Fatal(err)
 	}
 	grant, err := repo.GetSharing(ctx, before.ID, 1)
-	if err != nil || grant.LinkToken != nil || len(grant.Readers) != 1 || grant.Readers[0].Role != domain.RoleViewer {
+	if err != nil || len(grant.Readers) != 1 || grant.Readers[0].Role != domain.RoleViewer {
 		t.Fatalf("migrated grant: %+v %v", grant, err)
 	}
 	after, err := repo.Get(ctx, before.ID, 1)

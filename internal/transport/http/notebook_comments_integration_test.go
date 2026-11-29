@@ -96,13 +96,16 @@ func TestCellCommentsLifecycle(t *testing.T) {
 	}
 	f.request("POST", f.wall, `{"text":"no"}`, 0, 401)
 	f.request("GET", f.wall, "", 2, 404)
-	if _, err := f.uc.PutSharing(ctx, n.ID, 1, false, []domain.NotebookReader{{Login: "reader", Role: domain.RoleCommenter}}); err != nil {
+	if err := f.uc.PatchSharing(ctx, n.ID, 1, "reader", new(domain.RoleCommenter)); err != nil {
 		t.Fatal(err)
 	}
 	c := decodeComment(t, f.request("POST", f.wall, `{"text":"reader"}`, 2, 201))
 	path := fmt.Sprintf("%s/%d", f.wall, c.Id)
 	f.request("PATCH", path, `{"text":"owner may not edit"}`, 1, 403)
-	if _, err := f.uc.PutSharing(ctx, n.ID, 1, true, []domain.NotebookReader{{Login: "reader", Role: domain.RoleCommenter}, {Login: "other", Role: domain.RoleViewer}}); err != nil {
+	if err := f.uc.PatchSharing(ctx, n.ID, 1, "other", new(domain.RoleViewer)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.uc.SetPublicLink(ctx, n.ID, 1, true); err != nil {
 		t.Fatal(err)
 	}
 	f.request("POST", f.wall, `{"text":"viewer"}`, 3, 403)
@@ -116,19 +119,25 @@ func TestCellCommentsLifecycle(t *testing.T) {
 	if c.Author.Login != "newreader" || c.Author.Id != 2 || !c.CanEdit {
 		t.Fatal(c)
 	}
-	if _, err := f.uc.PutSharing(ctx, n.ID, 1, true, []domain.NotebookReader{{Login: "newreader", Role: domain.RoleViewer}}); err != nil {
+	if err := f.uc.PatchSharing(ctx, n.ID, 1, "other", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.uc.PatchSharing(ctx, n.ID, 1, "newreader", new(domain.RoleViewer)); err != nil {
 		t.Fatal(err)
 	}
 	f.request("GET", f.wall, "", 2, 200)
 	f.request("PATCH", path, `{"text":"viewer cannot edit own comment"}`, 2, 403)
 	f.request("DELETE", path, "", 2, 403)
-	if _, err := f.uc.PutSharing(ctx, n.ID, 1, false, nil); err != nil {
+	if err := f.uc.PatchSharing(ctx, n.ID, 1, "newreader", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.uc.SetPublicLink(ctx, n.ID, 1, false); err != nil {
 		t.Fatal(err)
 	}
 	f.request("GET", f.wall, "", 2, 404)
 	f.request("PATCH", path, `{"text":"revoked"}`, 2, 404)
 	f.request("DELETE", path, "", 2, 404)
-	if _, err := f.uc.PutSharing(ctx, n.ID, 1, false, []domain.NotebookReader{{Login: "newreader", Role: domain.RoleCommenter}}); err != nil {
+	if err := f.uc.PatchSharing(ctx, n.ID, 1, "newreader", new(domain.RoleCommenter)); err != nil {
 		t.Fatal(err)
 	}
 	f.request("PATCH", path, `{"text":"restored"}`, 2, 200)
@@ -239,7 +248,10 @@ func TestCellCommentsCursorTraversalHTTP(t *testing.T) {
 			t.Fatalf("limit=%d: %+v", size, edge)
 		}
 	}
-	if _, err := f.uc.PutSharing(ctx, n.ID, 1, true, []domain.NotebookReader{{Login: "reader", Role: domain.RoleViewer}}); err != nil {
+	if err := f.uc.PatchSharing(ctx, n.ID, 1, "reader", new(domain.RoleViewer)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.uc.SetPublicLink(ctx, n.ID, 1, true); err != nil {
 		t.Fatal(err)
 	}
 	guestPath := f.wall
@@ -263,7 +275,10 @@ func TestCellCommentsCursorTraversalHTTP(t *testing.T) {
 	if guestCount != 45 {
 		t.Fatalf("anonymous pages: %d", guestCount)
 	}
-	if _, err := f.uc.PutSharing(ctx, n.ID, 1, false, []domain.NotebookReader{{Login: "reader", Role: domain.RoleCommenter}}); err != nil {
+	if err := f.uc.PatchSharing(ctx, n.ID, 1, "reader", new(domain.RoleCommenter)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.uc.SetPublicLink(ctx, n.ID, 1, false); err != nil {
 		t.Fatal(err)
 	}
 	var readerPage api.CommentPage
@@ -273,7 +288,7 @@ func TestCellCommentsCursorTraversalHTTP(t *testing.T) {
 	if readerPage.NextCursor == nil {
 		t.Fatal("reader cursor missing")
 	}
-	if _, err := f.uc.PutSharing(ctx, n.ID, 1, false, []domain.NotebookReader{}); err != nil {
+	if err := f.uc.PatchSharing(ctx, n.ID, 1, "reader", nil); err != nil {
 		t.Fatal(err)
 	}
 	f.request("GET", f.wall+"?cursor="+*readerPage.NextCursor, "", 2, 404)
@@ -400,7 +415,7 @@ func TestNotebookCommentCountsHTTP(t *testing.T) {
 	checkBoth(2, 1, oneCell)
 
 	f.request("GET", notebookURL, "", 2, 404)
-	if _, err = f.uc.PutSharing(ctx, n.ID, 1, false, []domain.NotebookReader{{Login: "reader", Role: domain.RoleCommenter}}); err != nil {
+	if err = f.uc.PatchSharing(ctx, n.ID, 1, "reader", new(domain.RoleCommenter)); err != nil {
 		t.Fatal(err)
 	}
 	checkNotebook(f.request("GET", notebookURL, "", 2, 200), 2, oneCell)

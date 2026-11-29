@@ -3938,8 +3938,8 @@
     "/notebooks/{id}/sharing": {
       "get": {
         "operationId": "getNotebookSharing",
-        "summary": "Настройки доступа к блокноту",
-        "description": "Только владелец. Возвращает полный список адресатов с ролями и актуальными логинами (разрешения хранятся по user_id) и токен публичной ссылки или null. Чужой, отсутствующий и удалённый блокнот дают одинаковый 404. Ответы Cache-Control: no-store.",
+        "summary": "Получить список читателей блокнота",
+        "description": "Только владелец. Возвращает читателей с персональными ролями.",
         "tags": [
           "notebooks"
         ],
@@ -3969,7 +3969,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Настройки доступа.",
+            "description": "Список читателей.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3978,17 +3978,14 @@
                 "example": {
                   "readers": [
                     {
-                      "id": 2,
                       "login": "anna_k",
                       "role": "viewer"
                     },
                     {
-                      "id": 3,
                       "login": "orbit_tutor",
                       "role": "commenter"
                     }
-                  ],
-                  "link_token": "7Kq2xVt9mPa4Lw8RcZ1nYb"
+                  ]
                 }
               }
             },
@@ -4107,10 +4104,10 @@
           }
         ]
       },
-      "put": {
-        "operationId": "putNotebookSharing",
-        "summary": "Заменить настройки доступа",
-        "description": "Только владелец. Атомарно полностью заменяет читателей с ролями и состояние публичной ссылки; список читателей и ссылка независимы. Пустой readers отзывает доступ у всех. Логины разрешаются без учёта регистра; дубликаты по ID сворачиваются (побеждает последняя роль), владелец исключается. link: true сохраняет действующий токен или создаёт новый, false удаляет ссылку; новая ссылка после удаления получает новый токен, старый больше не открывает блокнот. Не более 100 читателей. Сначала проверяется формат: невалидный ввод, в том числе больше 100 читателей, — 400 validation_error; затем логины: неизвестный — 400 unknown_login. Логин владельца в readers ошибкой не считается и молча исключается; прежние настройки сохраняются целиком. Повтор тех же настроек успешен. После отзыва новые запросы проверяют актуальные права; ранее полученные данные и копии сохраняются. Ответы Cache-Control: no-store.",
+      "patch": {
+        "operationId": "patchNotebookSharing",
+        "summary": "Изменить персональный доступ",
+        "description": "Только владелец. Выдаёт или меняет роль одного читателя. Явное значение null отзывает доступ.",
         "tags": [
           "notebooks"
         ],
@@ -4139,42 +4136,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Актуальные настройки доступа.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotebookSharing"
-                },
-                "example": {
-                  "readers": [
-                    {
-                      "id": 2,
-                      "login": "anna_k",
-                      "role": "viewer"
-                    },
-                    {
-                      "id": 3,
-                      "login": "orbit_tutor",
-                      "role": "commenter"
-                    }
-                  ],
-                  "link_token": "7Kq2xVt9mPa4Lw8RcZ1nYb"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "description": "Запрещает повторное использование данных и прав общим HTTP-кэшем.",
-                "schema": {
-                  "type": "string",
-                  "enum": [
-                    "no-store"
-                  ]
-                },
-                "example": "no-store"
-              }
-            }
+          "204": {
+            "description": "Персональный доступ обновлён."
           },
           "400": {
             "description": "unknown_login: логина нет среди пользователей; validation_error: невалидное тело или параметры. Настройки не меняются.",
@@ -4294,24 +4257,472 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NotebookSharingInput"
+                "$ref": "#/components/schemas/NotebookReaderInput"
               },
               "example": {
-                "readers": [
-                  {
-                    "login": "anna_k",
-                    "role": "viewer"
-                  },
-                  {
-                    "login": "orbit_tutor",
-                    "role": "commenter"
-                  }
-                ],
-                "link": true
+                "login": "anna_k",
+                "role": "commenter"
               }
             }
           }
         }
+      }
+    },
+    "/notebooks/{id}/public-link": {
+      "get": {
+        "operationId": "getNotebookPublicLink",
+        "summary": "Получить публичную ссылку",
+        "description": "Только владелец. Возвращает токен или null.",
+        "tags": [
+          "notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный общий секрет BFF и Go API. Принимается единственный текущий ключ. Проверяется до Bearer, разбора тела и валидации. Отсутствующий, неверный или повторяющийся заголовок: 403 s2s_forbidden. Значения ключей и токенов не журналируются.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Состояние публичной ссылки.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookPublicLink"
+                },
+                "example": {
+                  "link_token": null
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Запрещает повторное использование данных и прав общим HTTP-кэшем.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            }
+          },
+          "400": {
+            "description": "validation_error: невалидное тело или параметры.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_error",
+                  "message": "невалидное тело или параметры."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "401": {
+            "description": "unauthorized: отсутствует действующая сессия либо переданный Bearer недействителен, истёк или отозван.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "отсутствует действующая сессия либо переданный Bearer недействителен, истёк или отозван."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "403": {
+            "description": "s2s_forbidden: обязательный X-BFF-Key отсутствует, неверен или повторяется.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "s2s_forbidden",
+                  "message": "обязательный X-BFF-Key отсутствует, неверен или повторяется."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "404": {
+            "description": "not_found: чужой, отсутствующий или удалённый блокнот; ответы одинаковы, в том числе для адресных читателей — настройки доступа видит только владелец.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "блокнот отсутствует, удалён или недоступен; ответы одинаковы."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "500": {
+            "description": "internal: внутренняя ошибка.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "internal",
+                  "message": "внутренняя ошибка."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "503": {
+            "description": "Identity или другая зависимость недоступны",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Истёк срок ожидания зависимости",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "putNotebookPublicLink",
+        "summary": "Создать публичную ссылку",
+        "description": "Только владелец. Создаёт ссылку или возвращает действующий токен.",
+        "tags": [
+          "notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный общий секрет BFF и Go API. Принимается единственный текущий ключ. Проверяется до Bearer, разбора тела и валидации. Отсутствующий, неверный или повторяющийся заголовок: 403 s2s_forbidden. Значения ключей и токенов не журналируются.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Состояние публичной ссылки.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookPublicLink"
+                },
+                "example": {
+                  "link_token": "7Kq2xVt9mPa4Lw8RcZ1nYb"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Запрещает повторное использование данных и прав общим HTTP-кэшем.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            }
+          },
+          "400": {
+            "description": "validation_error: невалидное тело или параметры.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_error",
+                  "message": "невалидное тело или параметры."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "401": {
+            "description": "unauthorized: отсутствует действующая сессия либо переданный Bearer недействителен, истёк или отозван.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "отсутствует действующая сессия либо переданный Bearer недействителен, истёк или отозван."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "403": {
+            "description": "s2s_forbidden: обязательный X-BFF-Key отсутствует, неверен или повторяется.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "s2s_forbidden",
+                  "message": "обязательный X-BFF-Key отсутствует, неверен или повторяется."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "404": {
+            "description": "not_found: чужой, отсутствующий или удалённый блокнот; ответы одинаковы, в том числе для адресных читателей — настройки доступа видит только владелец.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "блокнот отсутствует, удалён или недоступен; ответы одинаковы."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "500": {
+            "description": "internal: внутренняя ошибка.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "internal",
+                  "message": "внутренняя ошибка."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "503": {
+            "description": "Identity или другая зависимость недоступны",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Истёк срок ожидания зависимости",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteNotebookPublicLink",
+        "summary": "Отозвать публичную ссылку",
+        "description": "Только владелец. Отзывает ссылку. Повторный запрос также успешен.",
+        "tags": [
+          "notebooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный общий секрет BFF и Go API. Принимается единственный текущий ключ. Проверяется до Bearer, разбора тела и валидации. Отсутствующий, неверный или повторяющийся заголовок: 403 s2s_forbidden. Значения ключей и токенов не журналируются.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Публичная ссылка отозвана."
+          },
+          "400": {
+            "description": "validation_error: невалидное тело или параметры.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "validation_error",
+                  "message": "невалидное тело или параметры."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "401": {
+            "description": "unauthorized: отсутствует действующая сессия либо переданный Bearer недействителен, истёк или отозван.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "unauthorized",
+                  "message": "отсутствует действующая сессия либо переданный Bearer недействителен, истёк или отозван."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "403": {
+            "description": "s2s_forbidden: обязательный X-BFF-Key отсутствует, неверен или повторяется.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "s2s_forbidden",
+                  "message": "обязательный X-BFF-Key отсутствует, неверен или повторяется."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "404": {
+            "description": "not_found: чужой, отсутствующий или удалённый блокнот; ответы одинаковы, в том числе для адресных читателей — настройки доступа видит только владелец.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "not_found",
+                  "message": "блокнот отсутствует, удалён или недоступен; ответы одинаковы."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "500": {
+            "description": "internal: внутренняя ошибка.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "internal",
+                  "message": "внутренняя ошибка."
+                }
+              }
+            },
+            "headers": {}
+          },
+          "503": {
+            "description": "Identity или другая зависимость недоступны",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Истёк срок ожидания зависимости",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/shared/{token}": {
@@ -8594,11 +9005,6 @@
       "NotebookReader": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
-          },
           "login": {
             "type": "string",
             "minLength": 3,
@@ -8610,7 +9016,6 @@
           }
         },
         "required": [
-          "id",
           "login",
           "role"
         ],
@@ -8626,7 +9031,18 @@
             "pattern": "^[a-zA-Z0-9_]+$"
           },
           "role": {
-            "$ref": "#/components/schemas/ShareRole"
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "viewer",
+              "commenter",
+              null
+            ],
+            "description": "Роль читателя. null отзывает персональный доступ.",
+            "x-go-type": "json.RawMessage",
+            "x-go-type-skip-optional-pointer": true
           }
         },
         "required": [
@@ -8653,7 +9069,16 @@
             "items": {
               "$ref": "#/components/schemas/NotebookReader"
             }
-          },
+          }
+        },
+        "required": [
+          "readers"
+        ],
+        "additionalProperties": false
+      },
+      "NotebookPublicLink": {
+        "type": "object",
+        "properties": {
           "link_token": {
             "type": [
               "string",
@@ -8666,29 +9091,7 @@
           }
         },
         "required": [
-          "readers",
           "link_token"
-        ],
-        "additionalProperties": false
-      },
-      "NotebookSharingInput": {
-        "type": "object",
-        "properties": {
-          "readers": {
-            "type": "array",
-            "maxItems": 100,
-            "items": {
-              "$ref": "#/components/schemas/NotebookReaderInput"
-            }
-          },
-          "link": {
-            "type": "boolean",
-            "description": "true — ссылка должна существовать (действующий токен сохраняется), false — удалить ссылку."
-          }
-        },
-        "required": [
-          "readers",
-          "link"
         ],
         "additionalProperties": false
       },

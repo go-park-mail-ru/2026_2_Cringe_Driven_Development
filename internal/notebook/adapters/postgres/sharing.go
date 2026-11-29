@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
-	"slices"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/authn"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
@@ -24,76 +23,7 @@ func (r *NotebookRepository) CheckOwner(ctx context.Context, id, ownerID int64) 
 	return err
 }
 
-// PutSharing принимает уже разрешённые stable IDs и меняет ACL одной локальной транзакцией.
-func (r *NotebookRepository) PutSharing(ctx context.Context, id, ownerID int64, link bool, readers []domain.NotebookReader) (domain.SharingSettings, error) {
-	if ownerID <= 0 {
-		return domain.SharingSettings{}, usecase.ErrNotebookNotFound
-	}
-	ids := make([]int64, 0, len(readers))
-	roles := make(map[int64]domain.ShareRole, len(readers))
-	for _, reader := range readers {
-		if reader.ID != ownerID {
-			ids = append(ids, reader.ID)
-			roles[reader.ID] = reader.Role
-		}
-	}
-	slices.Sort(ids)
-	ids = slices.Compact(ids)
-	for _, userID := range ids {
-		if userID <= 0 {
-			return domain.SharingSettings{}, usecase.ErrInvalidSharing
-		}
-	}
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return domain.SharingSettings{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	guards, err := workspaceguard.Lock(ctx, tx, append(slices.Clone(ids), ownerID)...)
-	if err != nil {
-		return domain.SharingSettings{}, err
-	}
-	if guards[ownerID].Deleting {
-		return domain.SharingSettings{}, authn.ErrInvalidSession
-	}
-	n, err := scanNotebook(tx.QueryRow(ctx, selectNotebook+` FOR UPDATE`, id, ownerID))
-	if err != nil {
-		return domain.SharingSettings{}, err
-	}
-	for _, userID := range ids {
-		if guards[userID].Deleting {
-			return domain.SharingSettings{}, usecase.ErrUnknownLogin
-		}
-	}
-	token := n.LinkToken
-	if !link {
-		token = nil
-	} else if token == nil {
-		var random [32]byte
-		_, _ = rand.Read(random[:])
-		value := base64.RawURLEncoding.EncodeToString(random[:])
-		token = &value
-	}
-	if _, err = tx.Exec(ctx, `UPDATE workspace.notebooks SET link_token=$2 WHERE id=$1`, id, token); err != nil {
-		return domain.SharingSettings{}, err
-	}
-	if _, err = tx.Exec(ctx, `DELETE FROM workspace.notebook_readers WHERE notebook_id=$1`, id); err != nil {
-		return domain.SharingSettings{}, err
-	}
-	saved := make([]domain.NotebookReader, 0, len(ids))
-	for _, userID := range ids {
-		if _, err = tx.Exec(ctx, `INSERT INTO workspace.notebook_readers(notebook_id,user_id,role) VALUES($1,$2,$3)`, id, userID, roles[userID]); err != nil {
-			return domain.SharingSettings{}, err
-		}
-		saved = append(saved, domain.NotebookReader{ID: userID, Role: roles[userID]})
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return domain.SharingSettings{}, err
-	}
-	return domain.SharingSettings{LinkToken: token, Readers: saved}, nil
-}
-
-// GetSharing читает ID адресатов вместе с токеном в одном snapshot, без JOIN Identity.
+// GetSharing проверяет владельца и читает персональные роли в одном снимке.
 func (r *NotebookRepository) GetSharing(ctx context.Context, id, ownerID int64) (domain.SharingSettings, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -103,7 +33,11 @@ func (r *NotebookRepository) GetSharing(ctx context.Context, id, ownerID int64) 
 	if _, err = tx.Exec(ctx, `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`); err != nil {
 		return domain.SharingSettings{}, err
 	}
-	n, err := scanNotebook(tx.QueryRow(ctx, selectNotebook, id, ownerID))
+	var found int64
+	err = tx.QueryRow(ctx, `SELECT id FROM workspace.notebooks WHERE id=$1 AND owner_id=$2`, id, ownerID).Scan(&found)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.SharingSettings{}, usecase.ErrNotebookNotFound
+	}
 	if err != nil {
 		return domain.SharingSettings{}, err
 	}
@@ -114,7 +48,7 @@ func (r *NotebookRepository) GetSharing(ctx context.Context, id, ownerID int64) 
 	if err = tx.Commit(ctx); err != nil {
 		return domain.SharingSettings{}, err
 	}
-	return domain.SharingSettings{LinkToken: n.LinkToken, Readers: readers}, nil
+	return domain.SharingSettings{Readers: readers}, nil
 }
 
 // readReaders возвращает только принадлежащие Workspace ссылки на пользователей.
@@ -133,4 +67,83 @@ func readReaders(ctx context.Context, tx pgx.Tx, id int64) ([]domain.NotebookRea
 		readers = append(readers, r)
 	}
 	return readers, rows.Err()
+}
+
+// PatchSharing изменяет одну запись ACL. nil отзывает роль читателя.
+func (r *NotebookRepository) PatchSharing(ctx context.Context, id, ownerID, readerID int64, role *domain.ShareRole) error {
+	return r.updateSharing(ctx, id, ownerID, []int64{ownerID, readerID}, func(tx pgx.Tx, n domain.Notebook, guards map[int64]workspaceguard.Guard) error {
+		if readerID == ownerID {
+			return nil
+		}
+		if role == nil {
+			_, err := tx.Exec(ctx, `DELETE FROM workspace.notebook_readers WHERE notebook_id=$1 AND user_id=$2`, n.ID, readerID)
+			return err
+		}
+		if guards[readerID].Deleting {
+			return usecase.ErrUnknownLogin
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO workspace.notebook_readers(notebook_id,user_id,role) VALUES($1,$2,$3)
+            ON CONFLICT (notebook_id,user_id) DO UPDATE SET role=EXCLUDED.role`, n.ID, readerID, *role)
+		return err
+	})
+}
+
+// GetPublicLink возвращает токен владельцу без обращения к списку читателей.
+func (r *NotebookRepository) GetPublicLink(ctx context.Context, id, ownerID int64) (*string, error) {
+	var token *string
+	err := r.db.QueryRow(ctx, `SELECT link_token FROM workspace.notebooks WHERE id=$1 AND owner_id=$2`, id, ownerID).Scan(&token)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, usecase.ErrNotebookNotFound
+	}
+	return token, err
+}
+
+// SetPublicLink возвращает текущий токен, создаёт его при необходимости или отзывает ссылку.
+func (r *NotebookRepository) SetPublicLink(ctx context.Context, id, ownerID int64, enabled bool) (*string, error) {
+	var token *string
+	err := r.updateSharing(ctx, id, ownerID, []int64{ownerID}, func(tx pgx.Tx, n domain.Notebook, _ map[int64]workspaceguard.Guard) error {
+		if enabled && n.LinkToken != nil {
+			token = n.LinkToken
+			return nil
+		}
+		if !enabled && n.LinkToken == nil {
+			return nil
+		}
+		if enabled {
+			var random [32]byte
+			_, _ = rand.Read(random[:])
+			value := base64.RawURLEncoding.EncodeToString(random[:])
+			token = &value
+		}
+		_, err := tx.Exec(ctx, `UPDATE workspace.notebooks SET link_token=$2 WHERE id=$1`, n.ID, token)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return token, nil
+}
+
+// updateSharing блокирует пользователей перед строкой блокнота, как удаление аккаунта и операции с ACL.
+func (r *NotebookRepository) updateSharing(ctx context.Context, id, ownerID int64, users []int64, update func(pgx.Tx, domain.Notebook, map[int64]workspaceguard.Guard) error) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	guards, err := workspaceguard.Lock(ctx, tx, users...)
+	if err != nil {
+		return err
+	}
+	if guards[ownerID].Deleting {
+		return authn.ErrInvalidSession
+	}
+	n, err := scanNotebook(tx.QueryRow(ctx, selectNotebook+` FOR UPDATE`, id, ownerID))
+	if err != nil {
+		return err
+	}
+	if err := update(tx, n, guards); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
