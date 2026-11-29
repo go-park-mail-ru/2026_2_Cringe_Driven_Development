@@ -16,7 +16,7 @@ func NotebookCachePolicy(prefix string) func(http.Handler) http.Handler {
 			if strings.HasPrefix(r.URL.Path, prefix+"/notebooks/") {
 				parts := strings.Split(strings.TrimPrefix(r.URL.Path, prefix+"/notebooks/"), "/")
 				read := r.Method == http.MethodGet && (len(parts) == 1 || (len(parts) == 2 && (parts[1] == "content" || parts[1] == "export" || parts[1] == "sharing")))
-				sharing := r.Method == http.MethodPut && len(parts) == 2 && parts[1] == "sharing"
+				sharing := len(parts) == 2 && (parts[1] == "sharing" || parts[1] == "public-link")
 				if read || sharing {
 					w.Header().Set("Cache-Control", "no-store")
 				}

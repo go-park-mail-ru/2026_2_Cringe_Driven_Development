@@ -47,7 +47,10 @@ type Repository interface {
 	Get(context.Context, int64, int64) (domain.Notebook, error)
 	GetReadable(ctx context.Context, id, userID int64, includeCommentCounts bool) (domain.Notebook, error)
 	CheckRead(ctx context.Context, id, userID int64) error
-	PutSharing(ctx context.Context, id, ownerID int64, link bool, readers []domain.NotebookReader) (domain.SharingSettings, error)
+	PatchSharing(ctx context.Context, id, ownerID int64, readerID int64, role *domain.ShareRole) error
+	GetPublicLink(ctx context.Context, id, ownerID int64) (*string, error)
+	SetPublicLink(ctx context.Context, id, ownerID int64, enabled bool) (*string, error)
+
 	Clone(ctx context.Context, id, userID int64, name string) (domain.Notebook, error)
 	GetShared(ctx context.Context, token string, userID int64, includeCommentCounts bool) (domain.Notebook, error)
 	GetSharing(ctx context.Context, id, ownerID int64) (domain.SharingSettings, error)

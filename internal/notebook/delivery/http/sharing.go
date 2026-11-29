@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
@@ -14,9 +15,9 @@ func noStore() *string { value := "no-store"; return &value }
 func toAPISharing(settings domain.SharingSettings) api.NotebookSharing {
 	readers := make([]api.NotebookReader, 0, len(settings.Readers))
 	for _, reader := range settings.Readers {
-		readers = append(readers, api.NotebookReader{Id: reader.ID, Login: reader.Login, Role: api.ShareRole(reader.Role)})
+		readers = append(readers, api.NotebookReader{Login: reader.Login, Role: api.ShareRole(reader.Role)})
 	}
-	return api.NotebookSharing{LinkToken: settings.LinkToken, Readers: readers}
+	return api.NotebookSharing{Readers: readers}
 }
 
 func (h *Handler) GetNotebookSharing(ctx context.Context, req api.GetNotebookSharingRequestObject) (api.GetNotebookSharingResponseObject, error) {
@@ -30,26 +31,60 @@ func (h *Handler) GetNotebookSharing(ctx context.Context, req api.GetNotebookSha
 	return api.GetNotebookSharing200JSONResponse{Body: toAPISharing(settings), Headers: api.GetNotebookSharing200ResponseHeaders{CacheControl: noStore()}}, nil
 }
 
-func (h *Handler) PutNotebookSharing(ctx context.Context, req api.PutNotebookSharingRequestObject) (api.PutNotebookSharingResponseObject, error) {
-	if req.Body == nil {
-		return api.PutNotebookSharing400JSONResponse{Code: api.ErrorCodeValidationError, Message: "sharing settings are required"}, nil
+// PatchNotebookSharing выдаёт или отзывает персональную роль одного читателя.
+func (h *Handler) PatchNotebookSharing(ctx context.Context, req api.PatchNotebookSharingRequestObject) (api.PatchNotebookSharingResponseObject, error) {
+	var role *domain.ShareRole
+	if req.Body == nil || json.Unmarshal(req.Body.Role, &role) != nil {
+		return api.PatchNotebookSharing400JSONResponse{Code: api.ErrorCodeValidationError, Message: "login and role are required"}, nil
 	}
-	readers := make([]domain.NotebookReader, 0, len(req.Body.Readers))
-	for _, reader := range req.Body.Readers {
-		readers = append(readers, domain.NotebookReader{Login: reader.Login, Role: domain.ShareRole(reader.Role)})
-	}
-	settings, err := h.uc.PutSharing(ctx, req.Id, userID(ctx), req.Body.Link, readers)
+	err := h.uc.PatchSharing(ctx, req.Id, userID(ctx), req.Body.Login, role)
 	switch {
 	case errors.Is(err, usecase.ErrNotebookNotFound):
-		return api.PutNotebookSharing404JSONResponse{Code: api.ErrorCodeNotFound, Message: err.Error()}, nil
+		return api.PatchNotebookSharing404JSONResponse{Code: api.ErrorCodeNotFound, Message: err.Error()}, nil
 	case errors.Is(err, usecase.ErrUnknownLogin):
-		return api.PutNotebookSharing400JSONResponse{Code: api.ErrorCodeUnknownLogin, Message: err.Error()}, nil
+		return api.PatchNotebookSharing400JSONResponse{Code: api.ErrorCodeUnknownLogin, Message: err.Error()}, nil
 	case errors.Is(err, usecase.ErrInvalidSharing):
-		return api.PutNotebookSharing400JSONResponse{Code: api.ErrorCodeValidationError, Message: err.Error()}, nil
+		return api.PatchNotebookSharing400JSONResponse{Code: api.ErrorCodeValidationError, Message: err.Error()}, nil
 	case err != nil:
 		return nil, err
 	}
-	return api.PutNotebookSharing200JSONResponse{Body: toAPISharing(settings), Headers: api.PutNotebookSharing200ResponseHeaders{CacheControl: noStore()}}, nil
+	return api.PatchNotebookSharing204Response{}, nil
+}
+
+// GetNotebookPublicLink возвращает владельцу действующий токен или null.
+func (h *Handler) GetNotebookPublicLink(ctx context.Context, req api.GetNotebookPublicLinkRequestObject) (api.GetNotebookPublicLinkResponseObject, error) {
+	token, err := h.uc.GetPublicLink(ctx, req.Id, userID(ctx))
+	if errors.Is(err, usecase.ErrNotebookNotFound) {
+		return api.GetNotebookPublicLink404JSONResponse{Code: api.ErrorCodeNotFound, Message: err.Error()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.GetNotebookPublicLink200JSONResponse{Body: api.NotebookPublicLink{LinkToken: token}, Headers: api.GetNotebookPublicLink200ResponseHeaders{CacheControl: noStore()}}, nil
+}
+
+// PutNotebookPublicLink включает ссылку и возвращает действующий токен.
+func (h *Handler) PutNotebookPublicLink(ctx context.Context, req api.PutNotebookPublicLinkRequestObject) (api.PutNotebookPublicLinkResponseObject, error) {
+	token, err := h.uc.SetPublicLink(ctx, req.Id, userID(ctx), true)
+	if errors.Is(err, usecase.ErrNotebookNotFound) {
+		return api.PutNotebookPublicLink404JSONResponse{Code: api.ErrorCodeNotFound, Message: err.Error()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.PutNotebookPublicLink200JSONResponse{Body: api.NotebookPublicLink{LinkToken: token}, Headers: api.PutNotebookPublicLink200ResponseHeaders{CacheControl: noStore()}}, nil
+}
+
+// DeleteNotebookPublicLink отзывает ссылку, включая повторный запрос.
+func (h *Handler) DeleteNotebookPublicLink(ctx context.Context, req api.DeleteNotebookPublicLinkRequestObject) (api.DeleteNotebookPublicLinkResponseObject, error) {
+	_, err := h.uc.SetPublicLink(ctx, req.Id, userID(ctx), false)
+	if errors.Is(err, usecase.ErrNotebookNotFound) {
+		return api.DeleteNotebookPublicLink404JSONResponse{Code: api.ErrorCodeNotFound, Message: err.Error()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.DeleteNotebookPublicLink204Response{}, nil
 }
 
 func (h *Handler) CloneNotebook(ctx context.Context, req api.CloneNotebookRequestObject) (api.CloneNotebookResponseObject, error) {

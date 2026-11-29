@@ -16,10 +16,9 @@ type NotebookReader struct {
 	Login     string
 }
 
-// SharingSettings содержит настройки доступа к блокноту.
+// SharingSettings содержит персональные роли читателей блокнота.
 type SharingSettings struct {
-	LinkToken *string
-	Readers   []NotebookReader
+	Readers []NotebookReader
 }
 
 // NotebookAccess содержит только возможности текущего посетителя.

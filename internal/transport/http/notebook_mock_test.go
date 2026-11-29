@@ -218,6 +218,21 @@ func (mr *MockNotebookUsecaseMockRecorder) Get(ctx, id, ownerID any) *gomock.Cal
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockNotebookUsecase)(nil).Get), ctx, id, ownerID)
 }
 
+// GetPublicLink mocks base method.
+func (m *MockNotebookUsecase) GetPublicLink(ctx context.Context, id, ownerID int64) (*string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetPublicLink", ctx, id, ownerID)
+	ret0, _ := ret[0].(*string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetPublicLink indicates an expected call of GetPublicLink.
+func (mr *MockNotebookUsecaseMockRecorder) GetPublicLink(ctx, id, ownerID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPublicLink", reflect.TypeOf((*MockNotebookUsecase)(nil).GetPublicLink), ctx, id, ownerID)
+}
+
 // GetShared mocks base method.
 func (m *MockNotebookUsecase) GetShared(ctx context.Context, token string, userID int64, includeCommentCounts bool) (domain.Notebook, error) {
 	m.ctrl.T.Helper()
@@ -309,19 +324,18 @@ func (mr *MockNotebookUsecaseMockRecorder) MoveCell(ctx, id, ownerID, hash, cell
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MoveCell", reflect.TypeOf((*MockNotebookUsecase)(nil).MoveCell), ctx, id, ownerID, hash, cellID, index)
 }
 
-// PutSharing mocks base method.
-func (m *MockNotebookUsecase) PutSharing(ctx context.Context, id, ownerID int64, link bool, readers []domain.NotebookReader) (domain.SharingSettings, error) {
+// PatchSharing mocks base method.
+func (m *MockNotebookUsecase) PatchSharing(ctx context.Context, id, ownerID int64, login string, role *domain.ShareRole) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "PutSharing", ctx, id, ownerID, link, readers)
-	ret0, _ := ret[0].(domain.SharingSettings)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret := m.ctrl.Call(m, "PatchSharing", ctx, id, ownerID, login, role)
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
-// PutSharing indicates an expected call of PutSharing.
-func (mr *MockNotebookUsecaseMockRecorder) PutSharing(ctx, id, ownerID, link, readers any) *gomock.Call {
+// PatchSharing indicates an expected call of PatchSharing.
+func (mr *MockNotebookUsecaseMockRecorder) PatchSharing(ctx, id, ownerID, login, role any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PutSharing", reflect.TypeOf((*MockNotebookUsecase)(nil).PutSharing), ctx, id, ownerID, link, readers)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PatchSharing", reflect.TypeOf((*MockNotebookUsecase)(nil).PatchSharing), ctx, id, ownerID, login, role)
 }
 
 // RemoveCell mocks base method.
@@ -352,6 +366,21 @@ func (m *MockNotebookUsecase) Rename(ctx context.Context, id, ownerID int64, nam
 func (mr *MockNotebookUsecaseMockRecorder) Rename(ctx, id, ownerID, name any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Rename", reflect.TypeOf((*MockNotebookUsecase)(nil).Rename), ctx, id, ownerID, name)
+}
+
+// SetPublicLink mocks base method.
+func (m *MockNotebookUsecase) SetPublicLink(ctx context.Context, id, ownerID int64, enabled bool) (*string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetPublicLink", ctx, id, ownerID, enabled)
+	ret0, _ := ret[0].(*string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SetPublicLink indicates an expected call of SetPublicLink.
+func (mr *MockNotebookUsecaseMockRecorder) SetPublicLink(ctx, id, ownerID, enabled any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetPublicLink", reflect.TypeOf((*MockNotebookUsecase)(nil).SetPublicLink), ctx, id, ownerID, enabled)
 }
 
 // UpdateComment mocks base method.

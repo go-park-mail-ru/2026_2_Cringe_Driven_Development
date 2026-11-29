@@ -63,14 +63,23 @@ func (h workspaceAdapter) UpdateCellComment(ctx context.Context, req workspaceap
 func (h workspaceAdapter) MoveNotebookCell(ctx context.Context, req workspaceapi.MoveNotebookCellRequestObject) (workspaceapi.MoveNotebookCellResponseObject, error) {
 	return h.server.MoveNotebookCell(ctx, api.MoveNotebookCellRequestObject{Id: req.Id, CellId: req.CellId, Params: api.MoveNotebookCellParams(req.Params), Body: (*api.MoveNotebookCellJSONRequestBody)(req.Body)})
 }
+func (h workspaceAdapter) DeleteNotebookPublicLink(ctx context.Context, req workspaceapi.DeleteNotebookPublicLinkRequestObject) (workspaceapi.DeleteNotebookPublicLinkResponseObject, error) {
+	return h.server.DeleteNotebookPublicLink(ctx, api.DeleteNotebookPublicLinkRequestObject{Id: req.Id, Params: api.DeleteNotebookPublicLinkParams(req.Params)})
+}
+func (h workspaceAdapter) GetNotebookPublicLink(ctx context.Context, req workspaceapi.GetNotebookPublicLinkRequestObject) (workspaceapi.GetNotebookPublicLinkResponseObject, error) {
+	return h.server.GetNotebookPublicLink(ctx, api.GetNotebookPublicLinkRequestObject{Id: req.Id, Params: api.GetNotebookPublicLinkParams(req.Params)})
+}
+func (h workspaceAdapter) PutNotebookPublicLink(ctx context.Context, req workspaceapi.PutNotebookPublicLinkRequestObject) (workspaceapi.PutNotebookPublicLinkResponseObject, error) {
+	return h.server.PutNotebookPublicLink(ctx, api.PutNotebookPublicLinkRequestObject{Id: req.Id, Params: api.PutNotebookPublicLinkParams(req.Params)})
+}
 func (h workspaceAdapter) StartRuntimeSession(ctx context.Context, req workspaceapi.StartRuntimeSessionRequestObject) (workspaceapi.StartRuntimeSessionResponseObject, error) {
 	return h.server.StartRuntimeSession(ctx, api.StartRuntimeSessionRequestObject{Id: req.Id, Params: api.StartRuntimeSessionParams(req.Params), Body: (*api.StartRuntimeSessionJSONRequestBody)(req.Body)})
 }
 func (h workspaceAdapter) GetNotebookSharing(ctx context.Context, req workspaceapi.GetNotebookSharingRequestObject) (workspaceapi.GetNotebookSharingResponseObject, error) {
 	return h.server.GetNotebookSharing(ctx, api.GetNotebookSharingRequestObject{Id: req.Id, Params: api.GetNotebookSharingParams(req.Params)})
 }
-func (h workspaceAdapter) PutNotebookSharing(ctx context.Context, req workspaceapi.PutNotebookSharingRequestObject) (workspaceapi.PutNotebookSharingResponseObject, error) {
-	return h.server.PutNotebookSharing(ctx, api.PutNotebookSharingRequestObject{Id: req.Id, Params: api.PutNotebookSharingParams(req.Params), Body: (*api.PutNotebookSharingJSONRequestBody)(req.Body)})
+func (h workspaceAdapter) PatchNotebookSharing(ctx context.Context, req workspaceapi.PatchNotebookSharingRequestObject) (workspaceapi.PatchNotebookSharingResponseObject, error) {
+	return h.server.PatchNotebookSharing(ctx, api.PatchNotebookSharingRequestObject{Id: req.Id, Params: api.PatchNotebookSharingParams(req.Params), Body: (*api.PatchNotebookSharingJSONRequestBody)(req.Body)})
 }
 func (h workspaceAdapter) GetActiveRuntimeSession(ctx context.Context, req workspaceapi.GetActiveRuntimeSessionRequestObject) (workspaceapi.GetActiveRuntimeSessionResponseObject, error) {
 	return h.server.GetActiveRuntimeSession(ctx, api.GetActiveRuntimeSessionRequestObject{Params: api.GetActiveRuntimeSessionParams(req.Params)})
