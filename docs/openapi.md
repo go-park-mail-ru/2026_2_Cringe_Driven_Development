@@ -4,10 +4,16 @@
 Контракт сервиса OnlineConf редактируют в [`spec/onlineconf/openapi.json`](../spec/onlineconf/openapi.json).
 Оба исходника используют OpenAPI 3.1 в JSON. Контракты и сгенерированный Go-код
 обновляют в одном PR backend.
-Frontend получает копию `spec/openapi.json`, [`spec/redocly.yaml`](../spec/redocly.yaml),
-[`spec/plugins/`](../spec/plugins) и закрепление Redocly
-([`spec/package.json`](../spec/package.json), `spec/package-lock.json`) по полному Git SHA
-этого репозитория и свою копию не редактирует.
+Во frontend команда `bun run contract:fetch [ветка]` скачивает сервисные спецификации
+по SHA выбранной ветки backend (по умолчанию `main`):
+
+- [`spec/identity/openapi.json`](../spec/identity/openapi.json)
+- [`spec/workspace/openapi.json`](../spec/workspace/openapi.json)
+- [`spec/onlineconf/openapi.json`](../spec/onlineconf/openapi.json)
+
+После успешного скачивания команда записывает SHA в `spec/contract-source.json`
+во frontend. Копии обновляют через эту команду.
+[Скрипт frontend](https://github.com/Cringe-Driven-Development-Team/frontend/blob/main/scripts/openapi/backend.ts)
 
 ## Команды
 
