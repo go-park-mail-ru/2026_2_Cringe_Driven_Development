@@ -24,6 +24,10 @@ func newRouter(identity identityv1.OnlineConfAccessClient, admin *http.ServeMux,
 	if len(product) > 0 {
 		mux.Handle("GET "+productconfig.Path, product[0])
 	}
+	if len(product) > 1 {
+		mux.Handle("GET "+productconfig.ScopePath, product[1])
+		mux.Handle("GET "+productconfig.FrontendPath, product[1])
+	}
 	protected := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		values := r.Header.Values("Authorization")
 		if len(values) != 1 {
@@ -58,7 +62,7 @@ func newRouter(identity identityv1.OnlineConfAccessClient, admin *http.ServeMux,
 	mux.Handle("/admin/", requireAccess)
 	route := func(r *http.Request) string {
 		_, pattern := admin.Handler(r)
-		if r.URL.Path == "/health" || r.URL.Path == productconfig.Path {
+		if r.URL.Path == "/health" || r.URL.Path == productconfig.Path || r.URL.Path == productconfig.ScopePath || r.URL.Path == productconfig.FrontendPath {
 			_, pattern = mux.Handler(r)
 		}
 		if pattern == "" {

@@ -40,41 +40,56 @@ func WithBearer(ctx context.Context, token string) context.Context {
 // tlsConfig задаёт mTLS-удостоверение Workspace для https-адреса; nil — системные настройки.
 // metrics измеряет HTTP-вызовы зависимости.
 func NewReader(baseURL, key string, tlsConfig *tls.Config, metrics *observability.HTTPClientMetrics) func(context.Context) (Settings, error) {
+	read := newReader(baseURL, WorkspaceKeyHeader, key, tlsConfig, metrics)
+	return func(ctx context.Context) (Settings, error) {
+		body, err := read(ctx, Path, "get_settings")
+		if err != nil {
+			return Settings{}, err
+		}
+		defer body.Close()
+		var result struct {
+			MaxCells *int  `json:"notebook_max_cells"`
+			RunAll   *bool `json:"notebook_run_all"`
+		}
+		raw, err := io.ReadAll(io.LimitReader(body, 4097))
+		if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &result) != nil || result.MaxCells == nil || result.RunAll == nil {
+			return Settings{}, ErrUnavailable
+		}
+		return Settings{MaxCells: *result.MaxCells, RunAll: *result.RunAll}, nil
+	}
+}
+
+// newReader создаёт HTTP-транспорт с сервисным удостоверением и таймаутом.
+func newReader(baseURL, header, key string, tlsConfig *tls.Config, metrics *observability.HTTPClientMetrics) func(context.Context, string, string) (io.ReadCloser, error) {
 	client := &http.Client{
 		Transport:     &http.Transport{TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true},
 		Timeout:       2 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return func(ctx context.Context) (Settings, error) {
+	return func(ctx context.Context, path, operation string) (io.ReadCloser, error) {
 		token, _ := ctx.Value(bearerKey{}).(string)
-		if token == "" || key == "" || baseURL == "" {
-			return Settings{}, ErrUnavailable
+		if token == "" || baseURL == "" || (header != "" && key == "") {
+			return nil, ErrUnavailable
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+Path, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, nil)
 		if err != nil {
-			return Settings{}, ErrUnavailable
+			return nil, ErrUnavailable
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set(WorkspaceKeyHeader, key)
+		if header != "" {
+			req.Header.Set(header, key)
+		}
 		if id := observability.RequestID(ctx); id != "" {
 			req.Header.Set("X-Request-ID", id)
 		}
-		resp, err := metrics.Measure("onlineconf", func(*http.Request) string { return "get_settings" }, client.Do, req)
+		resp, err := metrics.Measure("onlineconf", func(*http.Request) string { return operation }, client.Do, req)
 		if err != nil {
-			return Settings{}, ErrUnavailable
+			return nil, ErrUnavailable
 		}
-		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			return Settings{}, ErrUnavailable
+			_ = resp.Body.Close()
+			return nil, ErrUnavailable
 		}
-		var result struct {
-			MaxCells *int  `json:"notebook_max_cells"`
-			RunAll   *bool `json:"notebook_run_all"`
-		}
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
-		if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &result) != nil || result.MaxCells == nil || result.RunAll == nil {
-			return Settings{}, ErrUnavailable
-		}
-		return Settings{MaxCells: *result.MaxCells, RunAll: *result.RunAll}, nil
+		return resp.Body, nil
 	}
 }

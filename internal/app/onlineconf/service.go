@@ -47,8 +47,8 @@ func Run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		KeyFile:  os.Getenv("TLS_KEY_FILE"),
 		CAFile:   os.Getenv("TLS_CA_FILE"),
 	}
-	// HTTP API вызывают только BFF (админка) и Workspace (продуктовые настройки).
-	httpTLS, err := mtls.HTTPServerConfig(tlsConfig, "bff.internal.cellestial.ru", "workspace.internal.cellestial.ru")
+	// HTTP API принимает сертификаты BFF, Workspace и Identity.
+	httpTLS, err := mtls.HTTPServerConfig(tlsConfig, "bff.internal.cellestial.ru", "workspace.internal.cellestial.ru", "identity.internal.cellestial.ru")
 	if err != nil {
 		return err
 	}
@@ -99,8 +99,10 @@ func Run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	cache := &redisSnapshots{client: cacheClient, prefix: "{onlineconf:v1}"}
 	refresher := newSnapshotRefresher(store, cache, logger)
 	admin := newKeysHandler(store, identityv1.NewUsersClient(conn), refresher.RequestRefresh, cache.ProductView)
+	sessions := identityv1.NewSessionClient(conn)
 	server := &http.Server{
-		Handler:           newRouter(identityv1.NewOnlineConfAccessClient(conn), admin, bffKey, productHandler(identityv1.NewSessionClient(conn), cache.ProductView, bffKey, workspaceKey)),
+		Handler: newRouter(identityv1.NewOnlineConfAccessClient(conn), admin, bffKey, productHandler(sessions, cache.ProductView, bffKey, workspaceKey),
+			scopedHandler(sessions, cache.ProductView, bffKey, workspaceKey)),
 		TLSConfig:         httpTLS,
 		ErrorLog:          log.New(io.Discard, "", 0),
 		ReadHeaderTimeout: 2 * time.Second,
