@@ -97,7 +97,10 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	if err != nil {
 		return err
 	}
-	readConfig := productconfig.NewReader(strings.TrimRight(c.OnlineConfURL, "/"), c.OnlineConfKey, onlineConfTLS, observability.NewHTTPClientMetrics(registry))
+	onlineConfURL := strings.TrimRight(c.OnlineConfURL, "/")
+	onlineConfMetrics := observability.NewHTTPClientMetrics(registry)
+	readConfig := productconfig.NewReader(onlineConfURL, c.OnlineConfKey, onlineConfTLS, onlineConfMetrics)
+	readScope := productconfig.NewScopeReader(onlineConfURL, productconfig.WorkspaceKeyHeader, c.OnlineConfKey, onlineConfTLS, onlineConfMetrics)
 	key := []byte(c.CursorKey)
 	books := notebooks.NewNotebookUsecase(notebookpostgres.NewNotebookRepository(pool), store, cursor.New(key),
 		notebooks.WithCellLimit(func(ctx context.Context) (int, error) {
@@ -105,8 +108,15 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 			return settings.MaxCells, readErr
 		}), notebooks.WithImportDecoder(ipynb.DecodeImport), notebooks.WithImportStream(ipynb.DecodeImportStream), notebooks.WithExport(ipynb.EncodeDocumentStream), notebooks.WithCommentCursor(cursor.NewCommentCodec(key)), notebooks.WithUsers(users))
 	runtime := sessions.NewService(store, nil, agent).WithRunAll(func(ctx context.Context) (bool, error) {
-		settings, readErr := readConfig(ctx)
-		return settings.RunAll, readErr
+		view, readErr := readScope(ctx)
+		if readErr != nil {
+			return false, readErr
+		}
+		enabled, found, flagErr := view.Flag("workspace.notebook_run_all")
+		if flagErr != nil {
+			return false, productconfig.ErrUnavailable
+		}
+		return !found || enabled, nil
 	})
 	worker := sessions.NewWorker(store, control, agent, nil)
 	api, err := httptransport.NewWorkspaceRouter(httptransport.WorkspaceHandlers{

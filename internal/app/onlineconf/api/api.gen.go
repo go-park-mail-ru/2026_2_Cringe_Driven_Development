@@ -250,6 +250,9 @@ type CreateConfigKey struct {
 	Name  Name                `json:"name"`
 	Scope Scope               `json:"scope"`
 	Type  CreateConfigKeyType `json:"type"`
+
+	// Value Произвольное JSON-значение, включая объект, массив, строку, число, boolean и null.
+	Value *JSONValue `json:"value,omitempty"`
 }
 
 // CreateConfigKeyFormat defines model for CreateConfigKey.Format.

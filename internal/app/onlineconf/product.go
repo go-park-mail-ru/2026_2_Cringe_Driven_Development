@@ -18,24 +18,12 @@ import (
 // productHandler читает обе настройки из одного снимка для подтверждённого пользователя.
 func productHandler(sessions identityv1.SessionClient, read func(context.Context) (ProductView, error), bffKey, workspaceKey string) http.Handler {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		token := security.BearerToken(r.Header.Values("Authorization"))
-		if token == "" {
-			unauthenticated(w)
-			return
-		}
-		session, err := sessions.ValidateSession(r.Context(), &identityv1.ValidateSessionRequest{AccessToken: token})
-		switch status.Code(err) {
-		case codes.Unauthenticated, codes.InvalidArgument:
-			unauthenticated(w)
-			return
-		}
-		if err != nil || session.GetUserId() <= 0 {
-			httperr.Write(w, http.StatusServiceUnavailable, "dependency_unavailable", "authorization unavailable")
+		userID := productUser(w, r, sessions)
+		if userID == 0 {
 			return
 		}
 		view, err := read(r.Context())
-		result, ok := effectiveSettings(view, session.GetUserId())
+		result, ok := effectiveSettings(view, userID)
 		if err != nil || !ok {
 			httperr.Write(w, http.StatusServiceUnavailable, "onlineconf_unavailable", "onlineconf snapshot unavailable")
 			return
@@ -72,4 +60,25 @@ func effectiveSettings(view ProductView, userID int64) (productconfig.Settings, 
 		limit = value
 	}
 	return productconfig.Settings{MaxCells: limit, RunAll: enabled || state == Missing}, true
+}
+
+// productUser проверяет сессию и возвращает ID или записывает ошибку в ответ.
+func productUser(w http.ResponseWriter, r *http.Request, sessions identityv1.SessionClient) int64 {
+	w.Header().Set("Cache-Control", "no-store")
+	token := security.BearerToken(r.Header.Values("Authorization"))
+	if token == "" {
+		unauthenticated(w)
+		return 0
+	}
+	session, err := sessions.ValidateSession(r.Context(), &identityv1.ValidateSessionRequest{AccessToken: token})
+	switch status.Code(err) {
+	case codes.Unauthenticated, codes.InvalidArgument:
+		unauthenticated(w)
+		return 0
+	}
+	if err != nil || session.GetUserId() <= 0 {
+		httperr.Write(w, http.StatusServiceUnavailable, "dependency_unavailable", "authorization unavailable")
+		return 0
+	}
+	return session.GetUserId()
 }

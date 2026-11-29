@@ -234,7 +234,7 @@
             "$ref": "#/components/responses/IdentityUnavailable"
           }
         },
-        "description": "Полное имя начинается с указанной области и точки. Конфиг создаётся со значением null. Флаг создаётся выключенным, с нулевым процентом и пустыми списками.",
+        "description": "Полное имя начинается с указанной области и точки. Для JSON-конфига без value сохраняется null. Переданные значения, включая пустую строку, false и 0, сохраняются без изменения типа и значения. Флаг создаётся выключенным, с нулевым процентом и пустыми списками.",
         "requestBody": {
           "required": true,
           "content": {
@@ -753,6 +753,117 @@
           }
         ]
       }
+    },
+    "/api/v1/onlineconf/scope": {
+      "get": {
+        "summary": "Настройки скоупа сервиса",
+        "description": "Скоуп определяется по DNS SAN сервиса: Identity получает identity.*, Workspace получает workspace.*, BFF получает bff.*. Сервисный ключ обязателен для Workspace и BFF. Пользователь определяется по Bearer-токену сессии. Словари содержат только значения, включая вычисленные решения для флагов.",
+        "operationId": "getConsumerScope",
+        "tags": [
+          "product"
+        ],
+        "responses": {
+          "200": {
+            "description": "Настройки из свежего снимка.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeSettings"
+                },
+                "example": {
+                  "flags": {
+                    "bff.new_flag": false
+                  },
+                  "configs": {
+                    "bff.example": {
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProductForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/SnapshotUnavailable"
+          }
+        },
+        "security": [
+          {
+            "serviceMTLS": [],
+            "sessionBearer": [],
+            "bffKey": []
+          },
+          {
+            "serviceMTLS": [],
+            "sessionBearer": [],
+            "workspaceKey": []
+          },
+          {
+            "serviceMTLS": [],
+            "sessionBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/onlineconf/frontend": {
+      "get": {
+        "summary": "Настройки клиентского скоупа",
+        "description": "Только BFF получает все ключи frontend.* для передачи браузеру авторизованного пользователя. Пользователь определяется по Bearer-токену сессии. Словари содержат только значения, включая вычисленные решения для флагов.",
+        "operationId": "getFrontendScope",
+        "tags": [
+          "product"
+        ],
+        "responses": {
+          "200": {
+            "description": "Настройки из свежего снимка.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeSettings"
+                },
+                "example": {
+                  "flags": {
+                    "frontend.new_flag": false
+                  },
+                  "configs": {
+                    "frontend.example": {
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProductForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/SnapshotUnavailable"
+          }
+        },
+        "security": [
+          {
+            "serviceMTLS": [],
+            "sessionBearer": [],
+            "bffKey": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -778,6 +889,10 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Access-токен текущей пользовательской сессии. Проверяется в Identity."
+      },
+      "serviceMTLS": {
+        "type": "mutualTLS",
+        "description": "Проверенный сертификат сервиса с точным DNS SAN."
       }
     },
     "schemas": {
@@ -978,6 +1093,9 @@
             "enum": [
               "json"
             ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/JSONValue"
           }
         }
       },
@@ -1300,6 +1418,30 @@
             "description": "Начало текущей положительной ступени плюс 60 секунд, в UTC. Равно null на 0% или когда следующей ступени нет."
           }
         }
+      },
+      "ScopeSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "flags",
+          "configs"
+        ],
+        "properties": {
+          "flags": {
+            "type": "object",
+            "description": "Решения для пользователя по полным именам флагов.",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "configs": {
+            "type": "object",
+            "description": "JSON-значения по полным именам конфигов.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JSONValue"
+            }
+          }
+        }
       }
     },
     "responses": {
@@ -1490,7 +1632,7 @@
         }
       },
       "ProductForbidden": {
-        "description": "Отсутствующий, неверный или повторяющийся ключ доверенного вызывающего сервиса. Роль onlineconf_admin не требуется.",
+        "description": "Вызывающий сервис не допущен к методу либо его сервисный ключ отсутствует, неверен или повторяется. Роль onlineconf_admin не требуется.",
         "content": {
           "application/json": {
             "schema": {
