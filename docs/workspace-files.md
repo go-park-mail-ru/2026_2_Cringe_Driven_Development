@@ -26,56 +26,35 @@ writable bind mount `data` как `/workspace`. Rootfs остаётся read-onl
 
 Настройки подготовки хоста и прокси описаны в задаче infra #161.
 
-## Внешний контракт версии 1
+## Контракты браузера и Workspace
 
-Далее описано ожидаемое поведение BFF и браузерного клиента по контракту №118.
-Реализованные точки входа Go и агента приведены в разделе о внутреннем транспорте.
+Публичный контракт браузера задаёт [таблица маршрутов BFF](https://github.com/Cringe-Driven-Development-Team/frontend/blob/main/apps/bff/src/router/index.ts),
+из которой TypeScript выводит `BffPaths`. Правила работы с контрактом описаны
+в [документации frontend](https://github.com/Cringe-Driven-Development-Team/frontend/blob/main/docs/api-contract.md).
 
-BFF принимает управляющий WSS по `/api/runtime-sessions/{id}/files/ws`, отдельный
-upload WSS по `/api/runtime-sessions/{id}/files/uploads/{transfer_id}/ws` и GET
-скачивания по `/api/runtime-sessions/{id}/files/downloads/{transfer_id}`.
-Все адреса same-origin. Handshake и download описаны в `spec/openapi.json`.
-Команды описаны в `spec/workspace/v1/commands.schema.json`, примеры лежат рядом.
+Вызовы BFF к Go описаны в [OpenAPI Workspace](../spec/workspace/openapi.json).
+Генератор Workspace использует [схемы команд](../spec/workspace/v1/commands.schema.json)
+и [схемы событий и ответов](../spec/workspace/v1/messages.schema.json).
 
-WSS проверяет текущую HttpOnly cookie, точный Origin APP_ORIGIN и Sec-Fetch-Site
-same-origin при его наличии. После refresh BFF отправляет session_cookie_required с session_sync_url. Клиент
-выполняет по этому адресу POST с X-CSRF: 1, чтобы получить обновлённую HttpOnly
-cookie через Set-Cookie в течение 30 секунд. Предыдущая cookie также принимается
-только в течение 30 секунд перехода. Origin и привязка cookie к socket проверяются повторно.
-Этот обработчик нужен и при активном нативном скачивании.
+## Внутренние команды и подписки
 
-Нативный GET принимает cookie и проверяет
-Sec-Fetch-Site. Знание transfer UUID не заменяет авторизацию. На каждой команде,
-части и открытии скачивания Go проверяет владельца и состояние READY, агент
-проверяет назначенную сессию и готовность kernel. BFF каждые 15 секунд проверяет
-текущую сессию и runtime. Heartbeat закрывает socket после 60 секунд без pong.
+Workspace проверяет владельца и состояние READY при выполнении команд и передаче
+файлов. Агент проверяет назначенную сессию и готовность kernel.
 
-Envelope содержит `protocol_version`, `type`, `request_id`, `session_id` и
-`workspace_generation`. Терминальное workspace_closed во внешнем WSS использует зарезервированный
-seq 9007199254740991. После него socket закрывается, продолжение replay этой
-generation запрещено. BFF выдаёт его также при HTTP 410 от Go, если процесс
-агента уже недоступен после stop.
-
-Generation файлов равна UUID runtime-сессии и отличается
-от поколения kernel. Новая runtime-сессия всегда получает другой UUID.
-Для мутаций и создания transfers требуется отдельный UUID `operation_id`.
-Ответ содержит `type=response`, тот же request_id и `result` либо `error`.
-Неизвестные поля и параметры другой команды отклоняются.
+Generation файлов равна UUID runtime-сессии и отличается от поколения kernel.
+Для мутаций и создания передач требуется отдельный UUID `operation_id`.
+Ответ команды содержит `type=response`, исходный `request_id` и `result` либо
+`error`. Неизвестные поля и параметры другой команды отклоняются.
 
 Поддерживаются list, subscribe, unsubscribe, mkdir, rename, delete, upload_begin,
 upload_status, upload_commit, download_begin, transfer_status и transfer_cancel.
-Control socket принимает JSON до 64 КиБ. Серверные страницы ограничены по байтам.
-Ответы команд идут последовательно, между ними могут приходить события.
-Ошибка JSON/framing закрывает WSS с 1002, нарушение доступа с 1008, превышение
-размера с 1009, внутренний сбой с 1011, переполнение буфера consumer с 1013.
-Последний случай требует reconnect и проверки доступности replay.
+Workspace принимает JSON-команды до 64 КиБ. BFF читает события через
+`GET /runtime-sessions/{id}/workspace/events` с ожиданием до 15 секунд и курсором
+`after`. Заголовок `X-Workspace-Socket` связывает запросы с файловой подпиской.
+Завершение workspace закрывает подписки и делает их generation недоступной.
 
-Лимиты BFF составляют четыре управляющих socket на runtime, 256 на процесс и
-64 upload data-channel на процесс. На агенте допускаются две активные передачи,
-64 подписанных каталога на socket и 256 уникальных каталогов на runtime.
-Передача части использует не более 1 МиБ payload. Credit window равен 4 МиБ.
-Клиент дополнительно ограничивает WebSocket.bufferedAmount. Очередь управляющего
-socket ограничена 256 КиБ, сумма входящих очередей BFF ограничена 64 МиБ.
+На агенте допускаются две активные передачи, 64 подписанных каталога на подписку
+и 256 уникальных каталогов на runtime.
 
 ## Дерево и события
 
@@ -107,9 +86,9 @@ Burst объединяется за 150 мс. Очередь изменивши�
 
 Журнал хранит до 4096 событий и 4 МиБ. Одна страница replay содержит до 256 событий
 и 512 КиБ. Seq резервируется диапазонами на диске. После перезапуска процесса разрыв
-диапазона явно требует resync. Потеря регистрации socket возвращает ошибку
-resync_required и закрывает WSS с 1013, после reconnect клиент заново подписывается. Overflow inotify, потерянный cursor или переполнение
-журнала также требуют resync. При недоступности watches агент раз в две секунды
+диапазона требует resync. Потеря регистрации подписки возвращает
+`resync_required`, после чего подписку нужно восстановить. Переполнение inotify,
+потеря курсора или переполнение журнала также требуют resync. При недоступности watches агент раз в две секунды
 инвалидирует только подписанные каталоги с synchronization=degraded.
 
 Клиент отбрасывает события уже применённого seq, проверяет generation и сверяет
@@ -134,53 +113,45 @@ rate_limited. Завершение workspace удаляет файловые rec
 
 Upload_begin принимает полный относительный path, size_bytes и optional SHA-256.
 Максимум равен 3221225472 байтам. Пустой файл допустим. Ответ содержит transfer_id,
-chunk_bytes, credit_bytes, offset и generation. Binary frame содержит 16 байт UUID,
-8 байт unsigned offset и 4 байта unsigned длины, затем payload. Все числа в network
-byte order, заголовок занимает 28 байт. BFF последовательно передаёт bounded chunks
-через Go агенту и возвращает upload_ack с подтверждённым offset.
+chunk_bytes, credit_bytes, offset и generation. BFF отправляет части до 1 МиБ
+через `POST /runtime-sessions/{id}/workspace/transfers/{transfer_id}/chunks`.
+Тело запроса содержит байты файла в `application/octet-stream`, параметр `offset`
+задаёт смещение. Ответ возвращает состояние передачи с подтверждённым смещением.
 
-ACK выдаётся после fdatasync staging и согласованного FULL SQLite checkpoint
-offset/length/digest. Повтор подтверждённого chunk сверяется по SHA-256. Пропуск
-offset и отличающиеся данные отклоняются. После сбоя хвост сверх checkpoint
-обрезается, SHA-256 подтверждённой части восстанавливается потоковым чтением.
-При возобновлении после reload пользователь выбирает файл повторно. Клиент проверяет
-размер и подтверждённые chunks, повторно отправляя их и сравнивая ACK, затем продолжает
-с серверного offset. После commit bytes и SHA-256 проверены, тот же inode переносится
+Агент подтверждает часть после fdatasync staging и согласованного FULL SQLite
+checkpoint offset/length/digest. Повтор подтверждённой части сверяется по SHA-256.
+Пропуск смещения и отличающиеся данные отклоняются. После сбоя хвост сверх
+checkpoint обрезается, SHA-256 подтверждённой части восстанавливается потоковым чтением.
+После commit bytes и SHA-256 проверены, тот же inode переносится
 в data через no-replace rename. Второй полной копии файла нет.
 
 При ENOSPC/quota write обрывается с quota_exceeded. Начальная проверка места
 не резервирует его у Python. Cancel удаляет staging и фиксирует очистку.
 TTL неактивной передачи равен 30 минутам, очистка проверяется раз в две секунды.
-Stop очищает staging и metadata. Закрытие control socket сохраняет upload для resume.
+Stop очищает staging и metadata. Закрытие подписки сохраняет загрузку для возобновления.
 
-Download_begin возвращает transfer, размер, version и относительный download_url.
-Нативный GET отдаёт application/octet-stream, attachment, Content-Length, ETag и
-Accept-Ranges. Поддерживаются один Range и If-Range, offsets больше 2 ГиБ,
+Download_begin возвращает состояние передачи с идентификатором, размером и версией.
+`GET /runtime-sessions/{id}/workspace/transfers/{transfer_id}/download` отдаёт
+`application/octet-stream` с Content-Disposition, Content-Length, ETag и Accept-Ranges. Поддерживаются один Range и If-Range, offsets больше 2 ГиБ,
 206 и 416. Несовпадающий If-Range приводит к полному ответу. Файл открывается
 без перехода по ссылкам, regular file descriptor удерживается до завершения.
 Изменение size/mtime/ctime/version прерывает поток с file_changed и событием ошибки.
 Отмена браузерного запроса и transfer_cancel доходят до чтения агента.
 
-Данные передаются порциями до 1 МиБ агентом и 64 КиБ Go relay. BFF отдаёт
-ReadableStream напрямую браузеру. Ожидание consumer обеспечивает backpressure.
-Read/write stall ограничен 60 секундами. Активность обновляется после переноса bytes
-и пользовательских мутаций. Ping, подписки, list и автоматический resync её не обновляют.
-Server-side completion подтверждает завершение HTTP-потока, browser отвечает за
-сохранение на диск.
+Агент и Go передают данные порциями с учётом скорости чтения получателя.
+Активность обновляется после передачи байтов и пользовательских мутаций.
+Подписка, чтение событий и list её не обновляют.
 
-## Текущий внутренний транспорт и проверки
+## Внутренний транспорт и проверки
 
-В текущем backend BFF обращается к `/api/v1/runtime-sessions/{id}/workspace/*`.
-Go проверяет principal и владельца, затем вызывает агент по HTTPS/mTLS + Bearer.
-Внутренние порты передают потоковые тела без раскрытия endpoint и credentials.
-В `proto/cellestial/files/v1/files.proto` зафиксирован целевой gRPC-контракт.
-Миграция внутренних adapters и генерация Go/TypeScript/Python принадлежат #123.
+BFF вызывает HTTP API Workspace под `/api/v1`. Workspace обращается к Environments
+по gRPC с mTLS. Environments передаёт команды и потоки агенту. Контракт RPC
+описан в [files.proto](../proto/cellestial/files/v1/files.proto).
 
 Request ID проходит BFF → Go → agent и SQLite instrumentation. Пути, содержимое
 и credentials не попадают в метрики. Приватный `/workspace/metrics` агента отдаёт
 Prometheus counters для bytes, ошибок, операций, длительности, очистки и gauges
-socket/очереди событий. Его сбор согласуется с #119. Для долгого скачивания клиент сохраняет control
-socket, чтобы получать progress и запросы синхронизации cookie.
+подписок и очереди событий. Его сбор согласуется с #119.
 
 Проверки выполняются через make check-fast, make check, make docker-build,
 make agent-lint agent-test agent-build. Для отдельной

@@ -9109,38 +9109,6 @@
         ],
         "additionalProperties": false
       },
-      "WorkspaceFileError": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "retryable": {
-            "type": "boolean"
-          },
-          "resync_required": {
-            "type": "boolean"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "operation_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "transfer_id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "code"
-        ]
-      },
       "CommentAuthor": {
         "type": "object",
         "properties": {
@@ -9440,6 +9408,38 @@
           "workspace_generation",
           "chunk_bytes",
           "credit_bytes"
+        ]
+      },
+      "WorkspaceFileError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "resync_required": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transfer_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "WorkspaceFileDirectory": {

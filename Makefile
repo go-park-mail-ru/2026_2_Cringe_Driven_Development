@@ -56,7 +56,8 @@ docker-build:
 		--build-arg RUNTIME_PYTHON_IMAGE=cellestial-kernel-python:local \
 		--build-arg RUNTIME_AGENT_VERSION=local .
 
-# Контракт: spec/openapi.json — единственный исходник; Redocly закреплён в spec/package-lock.json.
+# Исходники генерации Go — spec/openapi.json и spec/onlineconf/openapi.json.
+# Версия Redocly закреплена в spec/package-lock.json.
 REDOCLY := spec/node_modules/.bin/redocly
 
 $(REDOCLY): spec/package.json spec/package-lock.json
@@ -70,7 +71,7 @@ contract-lint: $(REDOCLY)
 
 generate: contract-lint
 	cd internal/transport/http/api && go tool oapi-codegen -config cfg.yaml ../../../../spec/openapi.json
-	cd internal/app/onlineconf/api && go tool oapi-codegen -config cfg.yaml ../../../../spec/openapi.json
+	cd internal/app/onlineconf/api && go tool oapi-codegen -config cfg.yaml ../../../../spec/onlineconf/openapi.json
 
 # Сверяем с повторной генерацией, включая ещё не добавленные в index изменения.
 contract-check: contract-lint
@@ -82,7 +83,7 @@ contract-check: contract-lint
 	@generated="$$(mktemp)"; config="$$(mktemp)"; \
 	trap 'rm -f "$$generated" "$$config"' EXIT; \
 	sed "s|^output:.*|output: $$generated|" internal/app/onlineconf/api/cfg.yaml > "$$config"; \
-	(cd internal/app/onlineconf/api && go tool oapi-codegen -config "$$config" ../../../../spec/openapi.json) && \
+	(cd internal/app/onlineconf/api && go tool oapi-codegen -config "$$config" ../../../../spec/onlineconf/openapi.json) && \
 	diff -u internal/app/onlineconf/api/api.gen.go "$$generated"
 
 -include .env

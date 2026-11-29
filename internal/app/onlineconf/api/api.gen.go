@@ -10,137 +10,137 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
-// Defines values for OnlineConfConfigCardFormat.
+// Defines values for ConfigKeyFormat.
 const (
-	OnlineConfConfigCardFormatJson OnlineConfConfigCardFormat = "json"
+	ConfigKeyFormatJson ConfigKeyFormat = "json"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfConfigCardFormat enum.
-func (e OnlineConfConfigCardFormat) Valid() bool {
+// Valid indicates whether the value is a known member of the ConfigKeyFormat enum.
+func (e ConfigKeyFormat) Valid() bool {
 	switch e {
-	case OnlineConfConfigCardFormatJson:
+	case ConfigKeyFormatJson:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for OnlineConfConfigCardType.
+// Defines values for ConfigKeyType.
 const (
-	OnlineConfConfigCardTypeConfig OnlineConfConfigCardType = "config"
+	ConfigKeyTypeConfig ConfigKeyType = "config"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfConfigCardType enum.
-func (e OnlineConfConfigCardType) Valid() bool {
+// Valid indicates whether the value is a known member of the ConfigKeyType enum.
+func (e ConfigKeyType) Valid() bool {
 	switch e {
-	case OnlineConfConfigCardTypeConfig:
+	case ConfigKeyTypeConfig:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for OnlineConfConfigCreateFormat.
+// Defines values for ConfigKeySummaryType.
 const (
-	OnlineConfConfigCreateFormatJson OnlineConfConfigCreateFormat = "json"
+	ConfigKeySummaryTypeConfig ConfigKeySummaryType = "config"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfConfigCreateFormat enum.
-func (e OnlineConfConfigCreateFormat) Valid() bool {
+// Valid indicates whether the value is a known member of the ConfigKeySummaryType enum.
+func (e ConfigKeySummaryType) Valid() bool {
 	switch e {
-	case OnlineConfConfigCreateFormatJson:
+	case ConfigKeySummaryTypeConfig:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for OnlineConfConfigCreateType.
+// Defines values for CreateConfigKeyFormat.
 const (
-	OnlineConfConfigCreateTypeConfig OnlineConfConfigCreateType = "config"
+	CreateConfigKeyFormatJson CreateConfigKeyFormat = "json"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfConfigCreateType enum.
-func (e OnlineConfConfigCreateType) Valid() bool {
+// Valid indicates whether the value is a known member of the CreateConfigKeyFormat enum.
+func (e CreateConfigKeyFormat) Valid() bool {
 	switch e {
-	case OnlineConfConfigCreateTypeConfig:
+	case CreateConfigKeyFormatJson:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for OnlineConfConfigItemType.
+// Defines values for CreateConfigKeyType.
 const (
-	OnlineConfConfigItemTypeConfig OnlineConfConfigItemType = "config"
+	CreateConfigKeyTypeConfig CreateConfigKeyType = "config"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfConfigItemType enum.
-func (e OnlineConfConfigItemType) Valid() bool {
+// Valid indicates whether the value is a known member of the CreateConfigKeyType enum.
+func (e CreateConfigKeyType) Valid() bool {
 	switch e {
-	case OnlineConfConfigItemTypeConfig:
+	case CreateConfigKeyTypeConfig:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for OnlineConfFlagCardType.
+// Defines values for CreateFlagKeyType.
 const (
-	OnlineConfFlagCardTypeFlag OnlineConfFlagCardType = "flag"
+	CreateFlagKeyTypeFlag CreateFlagKeyType = "flag"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfFlagCardType enum.
-func (e OnlineConfFlagCardType) Valid() bool {
+// Valid indicates whether the value is a known member of the CreateFlagKeyType enum.
+func (e CreateFlagKeyType) Valid() bool {
 	switch e {
-	case OnlineConfFlagCardTypeFlag:
+	case CreateFlagKeyTypeFlag:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for OnlineConfFlagCreateType.
+// Defines values for FlagKeyType.
 const (
-	OnlineConfFlagCreateTypeFlag OnlineConfFlagCreateType = "flag"
+	FlagKeyTypeFlag FlagKeyType = "flag"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfFlagCreateType enum.
-func (e OnlineConfFlagCreateType) Valid() bool {
+// Valid indicates whether the value is a known member of the FlagKeyType enum.
+func (e FlagKeyType) Valid() bool {
 	switch e {
-	case OnlineConfFlagCreateTypeFlag:
+	case FlagKeyTypeFlag:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for OnlineConfFlagItemType.
+// Defines values for FlagKeySummaryType.
 const (
-	OnlineConfFlagItemTypeFlag OnlineConfFlagItemType = "flag"
+	FlagKeySummaryTypeFlag FlagKeySummaryType = "flag"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfFlagItemType enum.
-func (e OnlineConfFlagItemType) Valid() bool {
+// Valid indicates whether the value is a known member of the FlagKeySummaryType enum.
+func (e FlagKeySummaryType) Valid() bool {
 	switch e {
-	case OnlineConfFlagItemTypeFlag:
+	case FlagKeySummaryTypeFlag:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for OnlineConfRolloutPolicyStages.
+// Defines values for RolloutPolicyStages.
 const (
-	N0   OnlineConfRolloutPolicyStages = 0
-	N10  OnlineConfRolloutPolicyStages = 10
-	N100 OnlineConfRolloutPolicyStages = 100
-	N25  OnlineConfRolloutPolicyStages = 25
-	N50  OnlineConfRolloutPolicyStages = 50
+	N0   RolloutPolicyStages = 0
+	N10  RolloutPolicyStages = 10
+	N100 RolloutPolicyStages = 100
+	N25  RolloutPolicyStages = 25
+	N50  RolloutPolicyStages = 50
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfRolloutPolicyStages enum.
-func (e OnlineConfRolloutPolicyStages) Valid() bool {
+// Valid indicates whether the value is a known member of the RolloutPolicyStages enum.
+func (e RolloutPolicyStages) Valid() bool {
 	switch e {
 	case N0:
 		return true
@@ -157,16 +157,16 @@ func (e OnlineConfRolloutPolicyStages) Valid() bool {
 	}
 }
 
-// Defines values for OnlineConfScope.
+// Defines values for Scope.
 const (
-	Bff       OnlineConfScope = "bff"
-	Frontend  OnlineConfScope = "frontend"
-	Identity  OnlineConfScope = "identity"
-	Workspace OnlineConfScope = "workspace"
+	Bff       Scope = "bff"
+	Frontend  Scope = "frontend"
+	Identity  Scope = "identity"
+	Workspace Scope = "workspace"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfScope enum.
-func (e OnlineConfScope) Valid() bool {
+// Valid indicates whether the value is a known member of the Scope enum.
+func (e Scope) Valid() bool {
 	switch e {
 	case Bff:
 		return true
@@ -181,181 +181,178 @@ func (e OnlineConfScope) Valid() bool {
 	}
 }
 
-// Defines values for OnlineConfListKeysParamsType.
+// Defines values for ListKeysParamsType.
 const (
-	OnlineConfListKeysParamsTypeConfig OnlineConfListKeysParamsType = "config"
-	OnlineConfListKeysParamsTypeFlag   OnlineConfListKeysParamsType = "flag"
+	ListKeysParamsTypeConfig ListKeysParamsType = "config"
+	ListKeysParamsTypeFlag   ListKeysParamsType = "flag"
 )
 
-// Valid indicates whether the value is a known member of the OnlineConfListKeysParamsType enum.
-func (e OnlineConfListKeysParamsType) Valid() bool {
+// Valid indicates whether the value is a known member of the ListKeysParamsType enum.
+func (e ListKeysParamsType) Valid() bool {
 	switch e {
-	case OnlineConfListKeysParamsTypeConfig:
+	case ListKeysParamsTypeConfig:
 		return true
-	case OnlineConfListKeysParamsTypeFlag:
+	case ListKeysParamsTypeFlag:
 		return true
 	default:
 		return false
 	}
 }
 
-// OnlineConfCard defines model for OnlineConfCard.
-type OnlineConfCard struct {
-	union json.RawMessage
+// ConfigKey defines model for ConfigKey.
+type ConfigKey struct {
+	CreatedAt time.Time `json:"created_at"`
+	CreatedBy User      `json:"created_by"`
+
+	// Description Описание ключа. Пустая строка допустима. Символ NUL запрещён.
+	Description string          `json:"description"`
+	Format      ConfigKeyFormat `json:"format"`
+
+	// Name Полное имя ключа с префиксом области.
+	Name      Name          `json:"name"`
+	Scope     Scope         `json:"scope"`
+	Type      ConfigKeyType `json:"type"`
+	UpdatedAt time.Time     `json:"updated_at"`
+	UpdatedBy User          `json:"updated_by"`
+
+	// Value Произвольное JSON-значение, включая объект, массив, строку, число, boolean и null.
+	Value JSONValue `json:"value"`
 }
 
-// OnlineConfConfigCard defines model for OnlineConfConfigCard.
-type OnlineConfConfigCard struct {
-	CreatedAt   time.Time                  `json:"created_at"`
-	CreatedBy   OnlineConfUser             `json:"created_by"`
-	Description string                     `json:"description"`
-	Format      OnlineConfConfigCardFormat `json:"format"`
+// ConfigKeyFormat defines model for ConfigKey.Format.
+type ConfigKeyFormat string
 
-	// Name Полное имя начинается с точного scope и точки.
-	Name      string                   `json:"name"`
-	Scope     OnlineConfScope          `json:"scope"`
-	Type      OnlineConfConfigCardType `json:"type"`
-	UpdatedAt time.Time                `json:"updated_at"`
-	UpdatedBy OnlineConfUser           `json:"updated_by"`
+// ConfigKeyType defines model for ConfigKey.Type.
+type ConfigKeyType string
 
-	// Value Произвольное JSON-значение, включая null, скаляры, массивы и объекты.
-	Value OnlineConfValue `json:"value"`
+// ConfigKeySummary defines model for ConfigKeySummary.
+type ConfigKeySummary struct {
+	// Name Полное имя ключа с префиксом области.
+	Name      Name                 `json:"name"`
+	Scope     Scope                `json:"scope"`
+	Type      ConfigKeySummaryType `json:"type"`
+	UpdatedAt time.Time            `json:"updated_at"`
+
+	// Value Произвольное JSON-значение, включая объект, массив, строку, число, boolean и null.
+	Value JSONValue `json:"value"`
 }
 
-// OnlineConfConfigCardFormat defines model for OnlineConfConfigCard.Format.
-type OnlineConfConfigCardFormat string
+// ConfigKeySummaryType defines model for ConfigKeySummary.Type.
+type ConfigKeySummaryType string
 
-// OnlineConfConfigCardType defines model for OnlineConfConfigCard.Type.
-type OnlineConfConfigCardType string
+// CreateConfigKey defines model for CreateConfigKey.
+type CreateConfigKey struct {
+	// Description Описание ключа. Пустая строка допустима. Символ NUL запрещён.
+	Description *string               `json:"description,omitempty"`
+	Format      CreateConfigKeyFormat `json:"format"`
 
-// OnlineConfConfigCreate defines model for OnlineConfConfigCreate.
-type OnlineConfConfigCreate struct {
-	Description *string                      `json:"description,omitempty"`
-	Format      OnlineConfConfigCreateFormat `json:"format"`
+	// Name Полное имя ключа с префиксом области.
+	Name  Name                `json:"name"`
+	Scope Scope               `json:"scope"`
+	Type  CreateConfigKeyType `json:"type"`
 
-	// Name Полное имя начинается с точного scope и точки.
-	Name  string                     `json:"name"`
-	Scope OnlineConfScope            `json:"scope"`
-	Type  OnlineConfConfigCreateType `json:"type"`
-
-	// Value Произвольное JSON-значение, включая null, скаляры, массивы и объекты.
-	Value *OnlineConfValue `json:"value,omitempty"`
+	// Value Произвольное JSON-значение, включая объект, массив, строку, число, boolean и null.
+	Value *JSONValue `json:"value,omitempty"`
 }
 
-// OnlineConfConfigCreateFormat defines model for OnlineConfConfigCreate.Format.
-type OnlineConfConfigCreateFormat string
+// CreateConfigKeyFormat defines model for CreateConfigKey.Format.
+type CreateConfigKeyFormat string
 
-// OnlineConfConfigCreateType defines model for OnlineConfConfigCreate.Type.
-type OnlineConfConfigCreateType string
+// CreateConfigKeyType defines model for CreateConfigKey.Type.
+type CreateConfigKeyType string
 
-// OnlineConfConfigItem defines model for OnlineConfConfigItem.
-type OnlineConfConfigItem struct {
-	// Name Полное имя начинается с точного scope и точки.
-	Name      string                   `json:"name"`
-	Scope     OnlineConfScope          `json:"scope"`
-	Type      OnlineConfConfigItemType `json:"type"`
-	UpdatedAt time.Time                `json:"updated_at"`
-
-	// Value Произвольное JSON-значение, включая null, скаляры, массивы и объекты.
-	Value OnlineConfValue `json:"value"`
-}
-
-// OnlineConfConfigItemType defines model for OnlineConfConfigItem.Type.
-type OnlineConfConfigItemType string
-
-// OnlineConfConfigUpdate defines model for OnlineConfConfigUpdate.
-type OnlineConfConfigUpdate struct {
-	Description string `json:"description"`
-
-	// Value Произвольное JSON-значение, включая null, скаляры, массивы и объекты.
-	Value OnlineConfValue `json:"value"`
-}
-
-// OnlineConfCreate defines model for OnlineConfCreate.
-type OnlineConfCreate struct {
-	union json.RawMessage
-}
-
-// OnlineConfError defines model for OnlineConfError.
-type OnlineConfError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
-
-// OnlineConfFlagCard defines model for OnlineConfFlagCard.
-type OnlineConfFlagCard struct {
-	CreatedAt    time.Time        `json:"created_at"`
-	CreatedBy    OnlineConfUser   `json:"created_by"`
-	Description  string           `json:"description"`
-	Enabled      bool             `json:"enabled"`
-	ExcludeUsers []OnlineConfUser `json:"exclude_users"`
-	IncludeUsers []OnlineConfUser `json:"include_users"`
-
-	// Name Полное имя начинается с точного scope и точки.
-	Name           string                  `json:"name"`
-	RolloutPercent int                     `json:"rollout_percent"`
-	RolloutPolicy  OnlineConfRolloutPolicy `json:"rollout_policy"`
-	Scope          OnlineConfScope         `json:"scope"`
-	Type           OnlineConfFlagCardType  `json:"type"`
-	UpdatedAt      time.Time               `json:"updated_at"`
-	UpdatedBy      OnlineConfUser          `json:"updated_by"`
-}
-
-// OnlineConfFlagCardType defines model for OnlineConfFlagCard.Type.
-type OnlineConfFlagCardType string
-
-// OnlineConfFlagCreate defines model for OnlineConfFlagCreate.
-type OnlineConfFlagCreate struct {
+// CreateFlagKey defines model for CreateFlagKey.
+type CreateFlagKey struct {
+	// Description Описание ключа. Пустая строка допустима. Символ NUL запрещён.
 	Description *string `json:"description,omitempty"`
 
-	// Name Полное имя начинается с точного scope и точки.
-	Name  string                   `json:"name"`
-	Scope OnlineConfScope          `json:"scope"`
-	Type  OnlineConfFlagCreateType `json:"type"`
+	// Name Полное имя ключа с префиксом области.
+	Name  Name              `json:"name"`
+	Scope Scope             `json:"scope"`
+	Type  CreateFlagKeyType `json:"type"`
 }
 
-// OnlineConfFlagCreateType defines model for OnlineConfFlagCreate.Type.
-type OnlineConfFlagCreateType string
+// CreateFlagKeyType defines model for CreateFlagKey.Type.
+type CreateFlagKeyType string
 
-// OnlineConfFlagItem defines model for OnlineConfFlagItem.
-type OnlineConfFlagItem struct {
+// Error defines model for Error.
+type Error struct {
+	Code      string  `json:"code"`
+	Message   string  `json:"message"`
+	RequestId *string `json:"request_id,omitempty"`
+}
+
+// FlagKey defines model for FlagKey.
+type FlagKey struct {
+	CreatedAt time.Time `json:"created_at"`
+	CreatedBy User      `json:"created_by"`
+
+	// Description Описание ключа. Пустая строка допустима. Символ NUL запрещён.
+	Description  string `json:"description"`
+	Enabled      bool   `json:"enabled"`
+	ExcludeUsers []User `json:"exclude_users"`
+	IncludeUsers []User `json:"include_users"`
+
+	// Name Полное имя ключа с префиксом области.
+	Name           Name          `json:"name"`
+	RolloutPercent int           `json:"rollout_percent"`
+	RolloutPolicy  RolloutPolicy `json:"rollout_policy"`
+	Scope          Scope         `json:"scope"`
+	Type           FlagKeyType   `json:"type"`
+	UpdatedAt      time.Time     `json:"updated_at"`
+	UpdatedBy      User          `json:"updated_by"`
+}
+
+// FlagKeyType defines model for FlagKey.Type.
+type FlagKeyType string
+
+// FlagKeySummary defines model for FlagKeySummary.
+type FlagKeySummary struct {
 	Enabled bool `json:"enabled"`
 
-	// Name Полное имя начинается с точного scope и точки.
-	Name           string                 `json:"name"`
-	RolloutPercent int                    `json:"rollout_percent"`
-	Scope          OnlineConfScope        `json:"scope"`
-	Type           OnlineConfFlagItemType `json:"type"`
-	UpdatedAt      time.Time              `json:"updated_at"`
+	// Name Полное имя ключа с префиксом области.
+	Name           Name               `json:"name"`
+	RolloutPercent int                `json:"rollout_percent"`
+	Scope          Scope              `json:"scope"`
+	Type           FlagKeySummaryType `json:"type"`
+	UpdatedAt      time.Time          `json:"updated_at"`
 }
 
-// OnlineConfFlagItemType defines model for OnlineConfFlagItem.Type.
-type OnlineConfFlagItemType string
+// FlagKeySummaryType defines model for FlagKeySummary.Type.
+type FlagKeySummaryType string
 
-// OnlineConfFlagUpdate defines model for OnlineConfFlagUpdate.
-type OnlineConfFlagUpdate struct {
-	Description    string  `json:"description"`
-	Enabled        bool    `json:"enabled"`
-	ExcludeUserIds []int64 `json:"exclude_user_ids"`
-	IncludeUserIds []int64 `json:"include_user_ids"`
-	RolloutPercent int     `json:"rollout_percent"`
-}
+// JSONValue Произвольное JSON-значение, включая объект, массив, строку, число, boolean и null.
+type JSONValue = interface{}
 
-// OnlineConfList defines model for OnlineConfList.
-type OnlineConfList struct {
-	Items      []OnlineConfList_Items_Item `json:"items"`
-	ScopeCount int                         `json:"scope_count"`
-	Scopes     []OnlineConfScope           `json:"scopes"`
-	TotalCount int                         `json:"total_count"`
-}
-
-// OnlineConfList_Items_Item defines model for OnlineConfList.items.Item.
-type OnlineConfList_Items_Item struct {
+// Key defines model for Key.
+type Key struct {
 	union json.RawMessage
 }
 
-// OnlineConfRolloutPolicy defines model for OnlineConfRolloutPolicy.
-type OnlineConfRolloutPolicy struct {
+// KeyList defines model for KeyList.
+type KeyList struct {
+	Items []KeyList_Items_Item `json:"items"`
+
+	// ScopeCount Число областей, в которых есть ключи, до применения фильтров.
+	ScopeCount int64 `json:"scope_count"`
+
+	// Scopes Все допустимые области.
+	Scopes []Scope `json:"scopes"`
+
+	// TotalCount Число всех ключей до применения фильтров.
+	TotalCount int64 `json:"total_count"`
+}
+
+// KeyList_Items_Item defines model for KeyList.items.Item.
+type KeyList_Items_Item struct {
+	union json.RawMessage
+}
+
+// Name Полное имя ключа с префиксом области.
+type Name = string
+
+// RolloutPolicy defines model for RolloutPolicy.
+type RolloutPolicy struct {
 	// NextAllowedAt Начало текущей положительной ступени плюс 60 секунд, в UTC. Равно null на 0% или когда следующей ступени нет.
 	NextAllowedAt *time.Time `json:"next_allowed_at"`
 
@@ -363,96 +360,120 @@ type OnlineConfRolloutPolicy struct {
 	NextPercent *int `json:"next_percent"`
 
 	// Stages Фиксированные ступени в порядке повышения.
-	Stages []OnlineConfRolloutPolicyStages `json:"stages"`
+	Stages []RolloutPolicyStages `json:"stages"`
 }
 
-// OnlineConfRolloutPolicyStages defines model for OnlineConfRolloutPolicy.Stages.
-type OnlineConfRolloutPolicyStages int
+// RolloutPolicyStages defines model for RolloutPolicy.Stages.
+type RolloutPolicyStages int
 
-// OnlineConfScope defines model for OnlineConfScope.
-type OnlineConfScope string
+// Scope defines model for Scope.
+type Scope string
 
-// OnlineConfUpdate defines model for OnlineConfUpdate.
-type OnlineConfUpdate struct {
-	union json.RawMessage
+// UpdateConfigKey defines model for UpdateConfigKey.
+type UpdateConfigKey struct {
+	// Description Описание ключа. Пустая строка допустима. Символ NUL запрещён.
+	Description string `json:"description"`
+
+	// Value Произвольное JSON-значение, включая объект, массив, строку, число, boolean и null.
+	Value JSONValue `json:"value"`
 }
 
-// OnlineConfUser defines model for OnlineConfUser.
-type OnlineConfUser struct {
+// UpdateFlagKey defines model for UpdateFlagKey.
+type UpdateFlagKey struct {
+	// Description Описание ключа. Пустая строка допустима. Символ NUL запрещён.
+	Description    string  `json:"description"`
+	Enabled        bool    `json:"enabled"`
+	ExcludeUserIds []int64 `json:"exclude_user_ids"`
+	IncludeUserIds []int64 `json:"include_user_ids"`
+	RolloutPercent int     `json:"rollout_percent"`
+}
+
+// User defines model for User.
+type User struct {
 	Id    int64  `json:"id"`
 	Login string `json:"login"`
 }
 
-// OnlineConfValue Произвольное JSON-значение, включая null, скаляры, массивы и объекты.
-type OnlineConfValue = json.RawMessage
+// AuthorizationUnavailable defines model for AuthorizationUnavailable.
+type AuthorizationUnavailable = Error
 
-// OnlineConf400 defines model for OnlineConf400.
-type OnlineConf400 = OnlineConfError
+// Forbidden defines model for Forbidden.
+type Forbidden = Error
 
-// OnlineConf401 defines model for OnlineConf401.
-type OnlineConf401 = OnlineConfError
+// IdentityUnavailable defines model for IdentityUnavailable.
+type IdentityUnavailable = Error
 
-// OnlineConf403 defines model for OnlineConf403.
-type OnlineConf403 = OnlineConfError
+// InternalError defines model for InternalError.
+type InternalError = Error
 
-// OnlineConf404 defines model for OnlineConf404.
-type OnlineConf404 = OnlineConfError
+// NameTaken defines model for NameTaken.
+type NameTaken = Error
 
-// OnlineConf409 defines model for OnlineConf409.
-type OnlineConf409 = OnlineConfError
+// NotFound defines model for NotFound.
+type NotFound = Error
 
-// OnlineConf500 defines model for OnlineConf500.
-type OnlineConf500 = OnlineConfError
+// Unauthorized defines model for Unauthorized.
+type Unauthorized = Error
 
-// OnlineConf503 defines model for OnlineConf503.
-type OnlineConf503 = OnlineConfError
+// ValidationError defines model for ValidationError.
+type ValidationError = Error
 
-// OnlineConfListKeysParams defines parameters for OnlineConfListKeys.
-type OnlineConfListKeysParams struct {
-	// Search Подстрока полного имени. Края обрезаются.
+// ListKeysParams defines parameters for ListKeys.
+type ListKeysParams struct {
+	// Search Подстрока полного имени без учёта регистра. Пробельные символы по краям удаляются.
 	Search *string `form:"search,omitempty" json:"search,omitempty"`
 
-	// Scope Точное совпадение scope.
-	Scope *OnlineConfScope `form:"scope,omitempty" json:"scope,omitempty"`
+	// Scope Фильтр по области. Для всех областей опустите параметр.
+	Scope *Scope `form:"scope,omitempty" json:"scope,omitempty"`
 
-	// Type Точное совпадение типа.
-	Type *OnlineConfListKeysParamsType `form:"type,omitempty" json:"type,omitempty"`
+	// Type Фильтр по типу. Для обоих типов опустите параметр.
+	Type *ListKeysParamsType `form:"type,omitempty" json:"type,omitempty"`
 }
 
-// OnlineConfListKeysParamsType defines parameters for OnlineConfListKeys.
-type OnlineConfListKeysParamsType string
+// ListKeysParamsType defines parameters for ListKeys.
+type ListKeysParamsType string
+
+// CreateKeyJSONBody defines parameters for CreateKey.
+type CreateKeyJSONBody struct {
+	union json.RawMessage
+}
+
+// UpdateKeyJSONBody defines parameters for UpdateKey.
+type UpdateKeyJSONBody struct {
+	union json.RawMessage
+}
 
 // OnlineConfResolveUserParams defines parameters for OnlineConfResolveUser.
 type OnlineConfResolveUserParams struct {
-	// Id Идентификатор пользователя.
+	// Id Положительный ID пользователя.
 	Id *int64 `form:"id,omitempty" json:"id,omitempty"`
 
-	// Login Логин пользователя.
+	// Login Логин пользователя. Строка из одних пробельных символов недопустима.
 	Login *string `form:"login,omitempty" json:"login,omitempty"`
 }
 
-// OnlineConfCreateKeyJSONRequestBody defines body for OnlineConfCreateKey for application/json ContentType.
-type OnlineConfCreateKeyJSONRequestBody = OnlineConfCreate
+// CreateKeyJSONRequestBody defines body for CreateKey for application/json ContentType.
+type CreateKeyJSONRequestBody CreateKeyJSONBody
 
-// OnlineConfUpdateKeyJSONRequestBody defines body for OnlineConfUpdateKey for application/json ContentType.
-type OnlineConfUpdateKeyJSONRequestBody = OnlineConfUpdate
+// UpdateKeyJSONRequestBody defines body for UpdateKey for application/json ContentType.
+type UpdateKeyJSONRequestBody UpdateKeyJSONBody
 
-// AsOnlineConfConfigCard returns the union data inside the OnlineConfCard as a OnlineConfConfigCard
-func (t OnlineConfCard) AsOnlineConfConfigCard() (OnlineConfConfigCard, error) {
-	var body OnlineConfConfigCard
+// AsConfigKey returns the union data inside the Key as a ConfigKey
+func (t Key) AsConfigKey() (ConfigKey, error) {
+	var body ConfigKey
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromOnlineConfConfigCard overwrites any union data inside the OnlineConfCard as the provided OnlineConfConfigCard
-func (t *OnlineConfCard) FromOnlineConfConfigCard(v OnlineConfConfigCard) error {
+// FromConfigKey overwrites any union data inside the Key as the provided ConfigKey
+func (t *Key) FromConfigKey(v ConfigKey) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeOnlineConfConfigCard performs a merge with any union data inside the OnlineConfCard, using the provided OnlineConfConfigCard
-func (t *OnlineConfCard) MergeOnlineConfConfigCard(v OnlineConfConfigCard) error {
+// MergeConfigKey performs a merge with any union data inside the Key, using the provided ConfigKey
+func (t *Key) MergeConfigKey(v ConfigKey) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -463,22 +484,22 @@ func (t *OnlineConfCard) MergeOnlineConfConfigCard(v OnlineConfConfigCard) error
 	return err
 }
 
-// AsOnlineConfFlagCard returns the union data inside the OnlineConfCard as a OnlineConfFlagCard
-func (t OnlineConfCard) AsOnlineConfFlagCard() (OnlineConfFlagCard, error) {
-	var body OnlineConfFlagCard
+// AsFlagKey returns the union data inside the Key as a FlagKey
+func (t Key) AsFlagKey() (FlagKey, error) {
+	var body FlagKey
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromOnlineConfFlagCard overwrites any union data inside the OnlineConfCard as the provided OnlineConfFlagCard
-func (t *OnlineConfCard) FromOnlineConfFlagCard(v OnlineConfFlagCard) error {
+// FromFlagKey overwrites any union data inside the Key as the provided FlagKey
+func (t *Key) FromFlagKey(v FlagKey) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeOnlineConfFlagCard performs a merge with any union data inside the OnlineConfCard, using the provided OnlineConfFlagCard
-func (t *OnlineConfCard) MergeOnlineConfFlagCard(v OnlineConfFlagCard) error {
+// MergeFlagKey performs a merge with any union data inside the Key, using the provided FlagKey
+func (t *Key) MergeFlagKey(v FlagKey) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -489,32 +510,32 @@ func (t *OnlineConfCard) MergeOnlineConfFlagCard(v OnlineConfFlagCard) error {
 	return err
 }
 
-func (t OnlineConfCard) MarshalJSON() ([]byte, error) {
+func (t Key) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *OnlineConfCard) UnmarshalJSON(b []byte) error {
+func (t *Key) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
 
-// AsOnlineConfConfigCreate returns the union data inside the OnlineConfCreate as a OnlineConfConfigCreate
-func (t OnlineConfCreate) AsOnlineConfConfigCreate() (OnlineConfConfigCreate, error) {
-	var body OnlineConfConfigCreate
+// AsConfigKeySummary returns the union data inside the KeyList_Items_Item as a ConfigKeySummary
+func (t KeyList_Items_Item) AsConfigKeySummary() (ConfigKeySummary, error) {
+	var body ConfigKeySummary
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromOnlineConfConfigCreate overwrites any union data inside the OnlineConfCreate as the provided OnlineConfConfigCreate
-func (t *OnlineConfCreate) FromOnlineConfConfigCreate(v OnlineConfConfigCreate) error {
+// FromConfigKeySummary overwrites any union data inside the KeyList_Items_Item as the provided ConfigKeySummary
+func (t *KeyList_Items_Item) FromConfigKeySummary(v ConfigKeySummary) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeOnlineConfConfigCreate performs a merge with any union data inside the OnlineConfCreate, using the provided OnlineConfConfigCreate
-func (t *OnlineConfCreate) MergeOnlineConfConfigCreate(v OnlineConfConfigCreate) error {
+// MergeConfigKeySummary performs a merge with any union data inside the KeyList_Items_Item, using the provided ConfigKeySummary
+func (t *KeyList_Items_Item) MergeConfigKeySummary(v ConfigKeySummary) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -525,22 +546,22 @@ func (t *OnlineConfCreate) MergeOnlineConfConfigCreate(v OnlineConfConfigCreate)
 	return err
 }
 
-// AsOnlineConfFlagCreate returns the union data inside the OnlineConfCreate as a OnlineConfFlagCreate
-func (t OnlineConfCreate) AsOnlineConfFlagCreate() (OnlineConfFlagCreate, error) {
-	var body OnlineConfFlagCreate
+// AsFlagKeySummary returns the union data inside the KeyList_Items_Item as a FlagKeySummary
+func (t KeyList_Items_Item) AsFlagKeySummary() (FlagKeySummary, error) {
+	var body FlagKeySummary
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromOnlineConfFlagCreate overwrites any union data inside the OnlineConfCreate as the provided OnlineConfFlagCreate
-func (t *OnlineConfCreate) FromOnlineConfFlagCreate(v OnlineConfFlagCreate) error {
+// FromFlagKeySummary overwrites any union data inside the KeyList_Items_Item as the provided FlagKeySummary
+func (t *KeyList_Items_Item) FromFlagKeySummary(v FlagKeySummary) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeOnlineConfFlagCreate performs a merge with any union data inside the OnlineConfCreate, using the provided OnlineConfFlagCreate
-func (t *OnlineConfCreate) MergeOnlineConfFlagCreate(v OnlineConfFlagCreate) error {
+// MergeFlagKeySummary performs a merge with any union data inside the KeyList_Items_Item, using the provided FlagKeySummary
+func (t *KeyList_Items_Item) MergeFlagKeySummary(v FlagKeySummary) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -551,32 +572,32 @@ func (t *OnlineConfCreate) MergeOnlineConfFlagCreate(v OnlineConfFlagCreate) err
 	return err
 }
 
-func (t OnlineConfCreate) MarshalJSON() ([]byte, error) {
+func (t KeyList_Items_Item) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *OnlineConfCreate) UnmarshalJSON(b []byte) error {
+func (t *KeyList_Items_Item) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
 
-// AsOnlineConfConfigItem returns the union data inside the OnlineConfList_Items_Item as a OnlineConfConfigItem
-func (t OnlineConfList_Items_Item) AsOnlineConfConfigItem() (OnlineConfConfigItem, error) {
-	var body OnlineConfConfigItem
+// AsCreateConfigKey returns the union data inside the CreateKeyJSONBody as a CreateConfigKey
+func (t CreateKeyJSONBody) AsCreateConfigKey() (CreateConfigKey, error) {
+	var body CreateConfigKey
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromOnlineConfConfigItem overwrites any union data inside the OnlineConfList_Items_Item as the provided OnlineConfConfigItem
-func (t *OnlineConfList_Items_Item) FromOnlineConfConfigItem(v OnlineConfConfigItem) error {
+// FromCreateConfigKey overwrites any union data inside the CreateKeyJSONBody as the provided CreateConfigKey
+func (t *CreateKeyJSONBody) FromCreateConfigKey(v CreateConfigKey) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeOnlineConfConfigItem performs a merge with any union data inside the OnlineConfList_Items_Item, using the provided OnlineConfConfigItem
-func (t *OnlineConfList_Items_Item) MergeOnlineConfConfigItem(v OnlineConfConfigItem) error {
+// MergeCreateConfigKey performs a merge with any union data inside the CreateKeyJSONBody, using the provided CreateConfigKey
+func (t *CreateKeyJSONBody) MergeCreateConfigKey(v CreateConfigKey) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -587,22 +608,22 @@ func (t *OnlineConfList_Items_Item) MergeOnlineConfConfigItem(v OnlineConfConfig
 	return err
 }
 
-// AsOnlineConfFlagItem returns the union data inside the OnlineConfList_Items_Item as a OnlineConfFlagItem
-func (t OnlineConfList_Items_Item) AsOnlineConfFlagItem() (OnlineConfFlagItem, error) {
-	var body OnlineConfFlagItem
+// AsCreateFlagKey returns the union data inside the CreateKeyJSONBody as a CreateFlagKey
+func (t CreateKeyJSONBody) AsCreateFlagKey() (CreateFlagKey, error) {
+	var body CreateFlagKey
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromOnlineConfFlagItem overwrites any union data inside the OnlineConfList_Items_Item as the provided OnlineConfFlagItem
-func (t *OnlineConfList_Items_Item) FromOnlineConfFlagItem(v OnlineConfFlagItem) error {
+// FromCreateFlagKey overwrites any union data inside the CreateKeyJSONBody as the provided CreateFlagKey
+func (t *CreateKeyJSONBody) FromCreateFlagKey(v CreateFlagKey) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeOnlineConfFlagItem performs a merge with any union data inside the OnlineConfList_Items_Item, using the provided OnlineConfFlagItem
-func (t *OnlineConfList_Items_Item) MergeOnlineConfFlagItem(v OnlineConfFlagItem) error {
+// MergeCreateFlagKey performs a merge with any union data inside the CreateKeyJSONBody, using the provided CreateFlagKey
+func (t *CreateKeyJSONBody) MergeCreateFlagKey(v CreateFlagKey) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -613,32 +634,32 @@ func (t *OnlineConfList_Items_Item) MergeOnlineConfFlagItem(v OnlineConfFlagItem
 	return err
 }
 
-func (t OnlineConfList_Items_Item) MarshalJSON() ([]byte, error) {
+func (t CreateKeyJSONBody) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *OnlineConfList_Items_Item) UnmarshalJSON(b []byte) error {
+func (t *CreateKeyJSONBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
 
-// AsOnlineConfConfigUpdate returns the union data inside the OnlineConfUpdate as a OnlineConfConfigUpdate
-func (t OnlineConfUpdate) AsOnlineConfConfigUpdate() (OnlineConfConfigUpdate, error) {
-	var body OnlineConfConfigUpdate
+// AsUpdateConfigKey returns the union data inside the UpdateKeyJSONBody as a UpdateConfigKey
+func (t UpdateKeyJSONBody) AsUpdateConfigKey() (UpdateConfigKey, error) {
+	var body UpdateConfigKey
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromOnlineConfConfigUpdate overwrites any union data inside the OnlineConfUpdate as the provided OnlineConfConfigUpdate
-func (t *OnlineConfUpdate) FromOnlineConfConfigUpdate(v OnlineConfConfigUpdate) error {
+// FromUpdateConfigKey overwrites any union data inside the UpdateKeyJSONBody as the provided UpdateConfigKey
+func (t *UpdateKeyJSONBody) FromUpdateConfigKey(v UpdateConfigKey) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeOnlineConfConfigUpdate performs a merge with any union data inside the OnlineConfUpdate, using the provided OnlineConfConfigUpdate
-func (t *OnlineConfUpdate) MergeOnlineConfConfigUpdate(v OnlineConfConfigUpdate) error {
+// MergeUpdateConfigKey performs a merge with any union data inside the UpdateKeyJSONBody, using the provided UpdateConfigKey
+func (t *UpdateKeyJSONBody) MergeUpdateConfigKey(v UpdateConfigKey) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -649,22 +670,22 @@ func (t *OnlineConfUpdate) MergeOnlineConfConfigUpdate(v OnlineConfConfigUpdate)
 	return err
 }
 
-// AsOnlineConfFlagUpdate returns the union data inside the OnlineConfUpdate as a OnlineConfFlagUpdate
-func (t OnlineConfUpdate) AsOnlineConfFlagUpdate() (OnlineConfFlagUpdate, error) {
-	var body OnlineConfFlagUpdate
+// AsUpdateFlagKey returns the union data inside the UpdateKeyJSONBody as a UpdateFlagKey
+func (t UpdateKeyJSONBody) AsUpdateFlagKey() (UpdateFlagKey, error) {
+	var body UpdateFlagKey
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromOnlineConfFlagUpdate overwrites any union data inside the OnlineConfUpdate as the provided OnlineConfFlagUpdate
-func (t *OnlineConfUpdate) FromOnlineConfFlagUpdate(v OnlineConfFlagUpdate) error {
+// FromUpdateFlagKey overwrites any union data inside the UpdateKeyJSONBody as the provided UpdateFlagKey
+func (t *UpdateKeyJSONBody) FromUpdateFlagKey(v UpdateFlagKey) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeOnlineConfFlagUpdate performs a merge with any union data inside the OnlineConfUpdate, using the provided OnlineConfFlagUpdate
-func (t *OnlineConfUpdate) MergeOnlineConfFlagUpdate(v OnlineConfFlagUpdate) error {
+// MergeUpdateFlagKey performs a merge with any union data inside the UpdateKeyJSONBody, using the provided UpdateFlagKey
+func (t *UpdateKeyJSONBody) MergeUpdateFlagKey(v UpdateFlagKey) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -675,12 +696,12 @@ func (t *OnlineConfUpdate) MergeOnlineConfFlagUpdate(v OnlineConfFlagUpdate) err
 	return err
 }
 
-func (t OnlineConfUpdate) MarshalJSON() ([]byte, error) {
+func (t UpdateKeyJSONBody) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *OnlineConfUpdate) UnmarshalJSON(b []byte) error {
+func (t *UpdateKeyJSONBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
