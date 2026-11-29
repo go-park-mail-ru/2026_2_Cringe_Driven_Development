@@ -27,6 +27,8 @@ func (productSessions) ValidateSession(_ context.Context, r *identityv1.Validate
 		return &identityv1.ValidateSessionResponse{UserId: 1}, nil
 	case "unavailable":
 		return nil, status.Error(codes.Unavailable, "dependency unavailable")
+	case "included":
+		return &identityv1.ValidateSessionResponse{UserId: 42}, nil
 	case "b":
 		return &identityv1.ValidateSessionResponse{UserId: 2}, nil
 	default:
@@ -97,12 +99,14 @@ func TestProductSettingsRedis(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	defer cancel()
-	router := newRouter(testAdmin{}, newKeysHandler(store, &testDirectory{}, refresher.RequestRefresh, cache.ProductView), "bff", product)
+	router := newRouter(testAdmin{}, newKeysHandler(store, &testDirectory{}, refresher.RequestRefresh, cache.ProductView), "bff", product,
+		scopedHandler(productSessions{}, cache.ProductView, "bff", "workspace"))
 	request := func(method, path, token, header, key, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set(header, key)
+		req.TLS = testConsumerTLS("bff")
 		router.ServeHTTP(w, req)
 		return w
 	}
@@ -116,11 +120,11 @@ func TestProductSettingsRedis(t *testing.T) {
 			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body.String())
 		}
 	}
-	await := func(body string) {
+	await := func(read func() *httptest.ResponseRecorder, body string) {
 		t.Helper()
 		deadline := time.Now().Add(60 * time.Second)
 		for {
-			w := settings()
+			w := read()
 			if w.Code == 200 && strings.Contains(w.Body.String(), body) {
 				return
 			}
@@ -135,15 +139,28 @@ func TestProductSettingsRedis(t *testing.T) {
 	}
 	go func() { defer close(done); _ = refresher.Run(ctx) }()
 	defer func() { cancel(); <-done }()
-	await(`"notebook_max_cells":1000`)
+	await(settings, `"notebook_max_cells":1000`)
 	const key = "/bff.notebook_max_cells"
 	check(http.MethodPost, "", `{"name":"bff.notebook_max_cells","scope":"bff","type":"config","format":"json"}`, 201)
 	for _, value := range []string{"3", "4"} {
 		check(http.MethodPut, key, `{"description":"","value":`+value+`}`, 200)
-		await(`"notebook_max_cells":` + value)
+		await(settings, `"notebook_max_cells":`+value)
 	}
 	check(http.MethodDelete, key, "", 204)
-	await(`"notebook_max_cells":1000`)
+	await(settings, `"notebook_max_cells":1000`)
+	readFrontend := func() *httptest.ResponseRecorder {
+		return request(http.MethodGet, productconfig.FrontendPath, "a", "X-BFF-Key", "bff", "")
+	}
+	check(http.MethodPost, "", `{"name":"frontend.dynamic_config","scope":"frontend","type":"config","format":"json","value":[]}`, 201)
+	check(http.MethodPost, "", `{"name":"frontend.dynamic_flag","scope":"frontend","type":"flag"}`, 201)
+	await(readFrontend, `{"flags":{"frontend.dynamic_flag":false},"configs":{"frontend.dynamic_config":[]}}`)
+	check(http.MethodPut, "/frontend.dynamic_config", `{"description":"","value":{"ready":true}}`, 200)
+	check(http.MethodPut, "/frontend.dynamic_flag", `{"description":"","enabled":true,"rollout_percent":0,"include_user_ids":[42],"exclude_user_ids":[]}`, 200)
+	await(readFrontend, `"frontend.dynamic_config":{"ready":true}`)
+	readIncluded := func() *httptest.ResponseRecorder {
+		return request(http.MethodGet, productconfig.FrontendPath, "included", "X-BFF-Key", "bff", "")
+	}
+	await(readIncluded, `{"flags":{"frontend.dynamic_flag":true},"configs":{"frontend.dynamic_config":{"ready":true}}}`)
 	cancel()
 	<-done
 	if err := cache.client.Del(t.Context(), cache.prefix+":snapshot").Err(); err != nil {

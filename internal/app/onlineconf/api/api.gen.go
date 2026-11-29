@@ -237,6 +237,9 @@ type OnlineConfConfigCreate struct {
 	Name  string                     `json:"name"`
 	Scope OnlineConfScope            `json:"scope"`
 	Type  OnlineConfConfigCreateType `json:"type"`
+
+	// Value Произвольное JSON-значение, включая null, скаляры, массивы и объекты.
+	Value *OnlineConfValue `json:"value,omitempty"`
 }
 
 // OnlineConfConfigCreateFormat defines model for OnlineConfConfigCreate.Format.

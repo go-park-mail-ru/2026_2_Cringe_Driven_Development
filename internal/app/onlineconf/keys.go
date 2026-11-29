@@ -148,7 +148,7 @@ func (h keysHandler) create(w http.ResponseWriter, r *http.Request) {
 	}
 	for field := range fields {
 		switch field {
-		case "name", "scope", "type", "description", "format":
+		case "name", "scope", "type", "description", "format", "value":
 		default:
 			writeKeyError(w, errValidation)
 			return
@@ -165,9 +165,13 @@ func (h keysHandler) create(w http.ResponseWriter, r *http.Request) {
 			writeKeyError(w, errValidation)
 			return
 		}
-		k.Data = map[string]json.RawMessage{"format": json.RawMessage(`"json"`), "value": json.RawMessage("null")}
+		value, ok := fields["value"]
+		if !ok {
+			value = json.RawMessage("null")
+		}
+		k.Data = map[string]json.RawMessage{"format": json.RawMessage(`"json"`), "value": value}
 	case "flag":
-		if _, ok := fields["format"]; ok {
+		if fields["format"] != nil || fields["value"] != nil {
 			writeKeyError(w, errValidation)
 			return
 		}

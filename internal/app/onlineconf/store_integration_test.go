@@ -120,6 +120,32 @@ func TestKeysPostgres(t *testing.T) {
 	const config = "keys/frontend.calendar"
 	const flag = "keys/workspace.calendar"
 	const configCreate = `{"name":"frontend.calendar","scope":"frontend","type":"config","format":"json"}`
+	for name, field := range map[string]string{
+		"empty_text": `,"value":""`,
+		"omitted":    "",
+		"false":      `,"value":false`,
+		"zero":       `,"value":0`,
+	} {
+		key := "frontend." + name
+		body := `{"name":"` + key + `","scope":"frontend","type":"config","format":"json"` + field + "}"
+		expected := "null"
+		if field != "" {
+			expected = strings.TrimPrefix(field, `,"value":`)
+		}
+		for _, response := range []string{check("POST", "keys", body, 201), check("GET", "keys/"+key, "", 200)} {
+			var card map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(response), &card); err != nil || string(card["value"]) != expected {
+				t.Fatalf("%s: expected %s, got %s (%v)", name, expected, card["value"], err)
+			}
+		}
+		check("DELETE", "keys/"+key, "", 204)
+	}
+	if _, err := pool.Exec(ctx, `ALTER TABLE onlineconf.keys ADD CONSTRAINT test_reject_value
+		CHECK (name <> 'frontend.rejected' OR data->>'value' <> 'reject')`); err != nil {
+		t.Fatal(err)
+	}
+	check("POST", "keys", `{"name":"frontend.rejected","scope":"frontend","type":"config","format":"json","value":"reject"}`, 500)
+	check("GET", "keys/frontend.rejected", "", 404)
 	var pending sync.WaitGroup
 	results := make(chan int, 2)
 	for range 2 {
