@@ -26,16 +26,23 @@ writable bind mount `data` как `/workspace`. Rootfs остаётся read-onl
 
 Настройки подготовки хоста и прокси описаны в задаче infra #161.
 
-## Внешний контракт версии 1
+## Контракты браузера и Workspace
 
-Далее описано ожидаемое поведение BFF и браузерного клиента по контракту №118.
+Публичный контракт браузера задаёт [таблица маршрутов BFF](https://github.com/Cringe-Driven-Development-Team/frontend/blob/main/apps/bff/src/router/index.ts),
+из которой TypeScript выводит `BffPaths`. Правила работы с контрактом описаны
+в [документации frontend](https://github.com/Cringe-Driven-Development-Team/frontend/blob/main/docs/api-contract.md).
+
+Вызовы BFF к Go описаны в [OpenAPI Workspace](../spec/workspace/openapi.json).
+Генератор Workspace использует [схемы команд](../spec/workspace/v1/commands.schema.json)
+и [схемы событий и ответов](../spec/workspace/v1/messages.schema.json).
+
+Далее приведено описание браузерного транспорта из задачи №118.
 Реализованные точки входа Go и агента приведены в разделе о внутреннем транспорте.
 
 BFF принимает управляющий WSS по `/api/runtime-sessions/{id}/files/ws`, отдельный
 upload WSS по `/api/runtime-sessions/{id}/files/uploads/{transfer_id}/ws` и GET
 скачивания по `/api/runtime-sessions/{id}/files/downloads/{transfer_id}`.
-Все адреса same-origin. Handshake и download описаны в `spec/openapi.json`.
-Команды описаны в `spec/workspace/v1/commands.schema.json`, примеры лежат рядом.
+Все адреса same-origin.
 
 WSS проверяет текущую HttpOnly cookie, точный Origin APP_ORIGIN и Sec-Fetch-Site
 same-origin при его наличии. После refresh BFF отправляет session_cookie_required с session_sync_url. Клиент

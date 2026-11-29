@@ -4,9 +4,9 @@ generate:
   models: true
 output-options:
   include-operation-ids:
-    - onlineConfListKeys
-    - onlineConfCreateKey
-    - onlineConfGetKey
-    - onlineConfUpdateKey
+    - listKeys
+    - createKey
+    - getKey
+    - updateKey
     - onlineConfDeleteKey
     - onlineConfResolveUser
