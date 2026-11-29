@@ -1,8 +1,9 @@
 # Контракт API: OpenAPI в Git
 
-Единственный редактируемый исходник HTTP-контракта — [`spec/openapi.json`](../spec/openapi.json)
-(OpenAPI 3.1, JSON). Контракт меняется обычным PR в backend вместе с generated-кодом;
-Apidog в изменении, генерации и проверке контракта не участвует.
+Общую OpenAPI редактируют в [`spec/openapi.json`](../spec/openapi.json).
+Контракт сервиса OnlineConf редактируют в [`spec/onlineconf/openapi.json`](../spec/onlineconf/openapi.json).
+Оба исходника используют OpenAPI 3.1 в JSON. Контракты и сгенерированный Go-код
+обновляют в одном PR backend.
 Frontend получает копию `spec/openapi.json`, [`spec/redocly.yaml`](../spec/redocly.yaml),
 [`spec/plugins/`](../spec/plugins) и закрепление Redocly
 ([`spec/package.json`](../spec/package.json), `spec/package-lock.json`) по полному Git SHA
@@ -15,8 +16,9 @@ Frontend получает копию `spec/openapi.json`, [`spec/redocly.yaml`](
 ```bash
 make contract-tools   # npm ci в spec/: Redocly CLI закреплённой версии
 make contract-lint    # проверка структуры, ссылок, примеров и default
-make generate         # contract-lint, затем oapi-codegen → internal/transport/http/api/api.gen.go
-make contract-check   # generate и ошибка, если generated-код не совпадает с закоммиченным
+make generate         # contract-lint и генерация Go для общего API и OnlineConf
+make contract-check   # сверка обоих файлов api.gen.go с повторной генерацией
+make contract-check-services # проверка сервисных спецификаций и владения маршрутами
 ```
 
 `make check` и CI (job `contract`) запускают `make contract-check` на каждом PR и push в `main`.
@@ -57,6 +59,11 @@ Ignore-файл Redocly не используется.
 блокноты с шэрингом, клонированием и [четырьмя операциями комментариев](cell-comments.md),
 подсказки пользователей и runtime-сессии ([описание](runtime-sessions.md)).
 Точный список находится в `cfg.yaml`; новую операцию добавляй туда вместе с реализацией.
+
+При изменении HTTP API OnlineConf правь [сервисную спецификацию](../spec/onlineconf/openapi.json)
+и запускай `make generate`. Генератор выбирает операции по
+`include-operation-ids` в [конфиге OnlineConf](../internal/app/onlineconf/api/cfg.yaml)
+и обновляет `internal/app/onlineconf/api/api.gen.go`.
 
 `middleware.Validator` проверяет запросы по встроенной спецификации; загрузка аватара
 валидируется без буферизации multipart-тела.

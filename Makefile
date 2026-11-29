@@ -56,7 +56,8 @@ docker-build:
 		--build-arg RUNTIME_PYTHON_IMAGE=cellestial-kernel-python:local \
 		--build-arg RUNTIME_AGENT_VERSION=local .
 
-# Контракт: spec/openapi.json — единственный исходник; Redocly закреплён в spec/package-lock.json.
+# Исходники генерации Go — spec/openapi.json и spec/onlineconf/openapi.json.
+# Версия Redocly закреплена в spec/package-lock.json.
 REDOCLY := spec/node_modules/.bin/redocly
 
 $(REDOCLY): spec/package.json spec/package-lock.json
