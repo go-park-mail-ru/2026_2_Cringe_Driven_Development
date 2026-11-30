@@ -58,9 +58,11 @@ func TestRuntimeFullHTTPFlowWithFakeEnvironment(t *testing.T) {
 		}
 	}()
 	issuer := security.NewAccessToken([]byte("api13-integration-local-key"), time.Hour)
-	users := useruc.NewUserUsecase(userpg.NewUserRepository(pool), sessions, issuer, security.PasswordHasher{}, security.RefreshTokens{}, time.Hour)
+	userRepo := userpg.NewUserRepository(pool)
+	users := useruc.NewUserUsecase(userRepo, sessions, issuer, security.PasswordHasher{}, security.RefreshTokens{}, time.Hour)
 	store := storepg.New(pool)
-	notebooks := nbuc.NewNotebookUsecase(nbpg.NewNotebookRepository(pool), store, notebookcursor.New([]byte("list-test-key")))
+	notebooks := nbuc.NewNotebookUsecase(nbpg.NewNotebookRepository(pool), store, notebookcursor.New([]byte("list-test-key")),
+		nbuc.WithUsers(notebookUsers{directory: useruc.NewDirectory(userRepo)}))
 	module, err := runtime.Build(ctx, config.RuntimeConfig{Provider: "fake", SecretsKey: make([]byte, 32), MaxActive: 5, MaxConcurrentOps: 2, StartupTimeout: time.Minute, WorkDir: t.TempDir()}, pool)
 	if err != nil {
 		t.Fatal(err)
