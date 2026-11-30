@@ -10,8 +10,8 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 )
 
-// ListPage reads counts and up to Limit+1 summaries from one database snapshot.
-func (r *NotebookRepository) ListPage(ctx context.Context, ownerID int64, q usecase.ListQuery) (usecase.ListRows, error) {
+// ListPage читает счётчики и до Limit+1 карточек, доступных пользователю userID из одного снимка.
+func (r *NotebookRepository) ListPage(ctx context.Context, userID int64, q usecase.ListQuery) (usecase.ListRows, error) {
 	result := usecase.ListRows{Items: []domain.NotebookSummary{}}
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -21,38 +21,44 @@ func (r *NotebookRepository) ListPage(ctx context.Context, ownerID int64, q usec
 	if _, err = tx.Exec(ctx, `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`); err != nil {
 		return result, err
 	}
-	args := []any{ownerID}
+	args := []any{userID}
+	const source = ` FROM workspace.notebooks n
+		LEFT JOIN workspace.notebook_readers nr ON nr.notebook_id=n.id AND nr.user_id=$1
+			AND nr.role IN ('viewer','commenter')
+		WHERE (n.owner_id=$1 OR nr.user_id IS NOT NULL)`
 	filter := "TRUE"
 	if q.Search != "" {
 		pattern := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q.Search)
 		args = append(args, "%"+pattern+"%")
-		filter = `name ILIKE $2 ESCAPE E'\\'`
+		filter = `n.name ILIKE $2 ESCAPE E'\\'`
 	}
-	if err = tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE `+filter+`) FROM workspace.notebooks WHERE owner_id=$1`, args...).Scan(&result.TotalCount, &result.MatchedCount); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE `+filter+`) `+source, args...).Scan(&result.TotalCount, &result.MatchedCount); err != nil {
 		return result, err
 	}
 	// Reserve stable parameter numbers for the optional search and position.
-	pageArgs := []any{ownerID}
-	where := "owner_id=$1 AND " + filter
+	pageArgs := []any{userID}
+	where := " AND " + filter
 	if q.Search != "" {
 		pageArgs = append(pageArgs, args[1])
 	}
 	if q.After != nil {
 		n := len(pageArgs) + 1
-		where += fmt.Sprintf(" AND (updated_at,id) < ($%d,$%d)", n, n+1)
+		where += fmt.Sprintf(" AND (n.updated_at,n.id) < ($%d,$%d)", n, n+1)
 		pageArgs = append(pageArgs, q.After.UpdatedAt, q.After.ID)
 	}
 	pageArgs = append(pageArgs, q.Limit+1)
 	// Сначала выделяем страницу, чтобы считать только комментарии к её блокнотам.
 	query := `WITH page AS (
-		SELECT id,name,cells_count,preview_code,updated_at FROM workspace.notebooks WHERE ` + where + `
+		SELECT n.id,n.name,n.cells_count,n.preview_code,n.updated_at,n.owner_id,
+			CASE WHEN n.owner_id=$1 THEN 'owner' ELSE nr.role END AS role
+		` + source + where + `
 		ORDER BY updated_at DESC,id DESC LIMIT $` + strconv.Itoa(len(pageArgs)) + `
 	), comment_counts AS (
 		SELECT c.notebook_id,count(*) AS total
 		FROM workspace.cell_comments c JOIN page p ON p.id=c.notebook_id
 		GROUP BY c.notebook_id
 	)
-	SELECT p.id,p.name,p.cells_count,p.preview_code,p.updated_at,COALESCE(cc.total,0)
+	SELECT p.id,p.name,p.cells_count,p.preview_code,p.updated_at,COALESCE(cc.total,0),p.owner_id,p.role
 	FROM page p LEFT JOIN comment_counts cc ON cc.notebook_id=p.id
 	ORDER BY p.updated_at DESC,p.id DESC`
 	rows, err := tx.Query(ctx, query, pageArgs...)
@@ -61,7 +67,7 @@ func (r *NotebookRepository) ListPage(ctx context.Context, ownerID int64, q usec
 	}
 	for rows.Next() {
 		var n domain.NotebookSummary
-		if err = rows.Scan(&n.ID, &n.Name, &n.CellsCount, &n.PreviewCode, &n.UpdatedAt, &n.CommentsCount); err != nil {
+		if err = rows.Scan(&n.ID, &n.Name, &n.CellsCount, &n.PreviewCode, &n.UpdatedAt, &n.CommentsCount, &n.OwnerID, &n.Role); err != nil {
 			rows.Close()
 			return result, err
 		}

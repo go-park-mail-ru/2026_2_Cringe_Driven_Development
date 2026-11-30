@@ -3357,7 +3357,7 @@
       "get": {
         "summary": "Список блокнотов",
         "deprecated": false,
-        "description": "Поиск собственных блокнотов по буквальной подстроке имени без учёта регистра. Порядок updated_at DESC, id DESC; курсор продолжает список. Снимок между запросами не сохраняется.",
+        "description": "Список собственных блокнотов и блокнотов с действующим персональным доступом. Открытие публичной ссылки само по себе не добавляет блокнот. Поиск по буквальной подстроке имени без учёта регистра. Порядок updated_at DESC, id DESC. Снимок между запросами не сохраняется.",
         "operationId": "listNotebooks",
         "tags": [
           "notebooks"
@@ -3426,7 +3426,9 @@
                       "cells_count": 2,
                       "preview_code": "print(1)",
                       "has_active_session": false,
-                      "comments_count": 4
+                      "comments_count": 4,
+                      "owner_login": "alice",
+                      "role": "commenter"
                     }
                   ],
                   "next_cursor": null,
@@ -7527,6 +7529,22 @@
             "format": "int64",
             "minimum": 0,
             "description": "Число всех сообщений в блокноте, включая ответы."
+          },
+          "owner_login": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Актуальный логин владельца.",
+            "example": "alice"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "viewer",
+              "commenter"
+            ],
+            "description": "Роль текущего пользователя.",
+            "example": "commenter"
           }
         },
         "required": [
@@ -7536,8 +7554,11 @@
           "cells_count",
           "preview_code",
           "has_active_session",
-          "comments_count"
-        ]
+          "comments_count",
+          "owner_login",
+          "role"
+        ],
+        "additionalProperties": false
       },
       "Credentials": {
         "type": "object",
@@ -8727,13 +8748,13 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "Все совпадения владельца, без cursor и limit."
+            "description": "Число доступных блокнотов после поиска по имени, до применения cursor и limit."
           },
           "total_count": {
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "Все блокноты владельца, без search, cursor и limit."
+            "description": "Число всех доступных блокнотов до применения search, cursor и limit."
           }
         }
       },

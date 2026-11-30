@@ -34,11 +34,11 @@ func (s activeSession) ActiveNotebook(context.Context, int64) (int64, error) { r
 func TestListPage(t *testing.T) {
 	ctx := context.Background()
 	stamp := time.Date(2026, 11, 13, 1, 0, 0, 123456000, time.UTC)
-	repo := &listRepo{rows: usecase.ListRows{Items: []domain.NotebookSummary{{ID: 3, UpdatedAt: stamp}, {ID: 2, UpdatedAt: stamp}, {ID: 1, UpdatedAt: stamp}}, MatchedCount: 8, TotalCount: 10}}
-	uc := usecase.NewNotebookUsecase(repo, activeSession{}, cursor.New([]byte("key")))
+	repo := &listRepo{rows: usecase.ListRows{Items: []domain.NotebookSummary{{ID: 3, UpdatedAt: stamp, OwnerID: 7}, {ID: 2, UpdatedAt: stamp, OwnerID: 7}, {ID: 1, UpdatedAt: stamp, OwnerID: 7}}, MatchedCount: 8, TotalCount: 10}}
+	uc := usecase.NewNotebookUsecase(repo, activeSession{}, cursor.New([]byte("key")), usecase.WithUsers(&directoryFake{}))
 	limit := 2
 	page, err := uc.List(ctx, 7, usecase.ListInput{Search: " new ", Limit: &limit})
-	if err != nil || len(page.Items) != 2 || page.NextCursor == nil || page.MatchedCount != 8 || page.TotalCount != 10 || !page.Items[1].HasActiveSession || repo.query.Search != "new" || repo.query.Limit != 2 {
+	if err != nil || len(page.Items) != 2 || page.NextCursor == nil || page.MatchedCount != 8 || page.TotalCount != 10 || !page.Items[1].HasActiveSession || page.Items[0].OwnerLogin != "current_login" || repo.query.Search != "new" || repo.query.Limit != 2 {
 		t.Fatalf("%+v %v %+v", page, err, repo.query)
 	}
 	limit = 1
@@ -66,9 +66,38 @@ func TestListPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo.err = nil
+	repo.rows = usecase.ListRows{}
 	uc = usecase.NewNotebookUsecase(repo, activeSession{err: failure}, cursor.New([]byte("key")))
 	if _, err = uc.List(ctx, 7, usecase.ListInput{}); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 }
 func ptr[T any](v T) *T { return &v }
+
+// TestListOwnerDirectoryErrors проверяет отказ Identity и повтор чтения при исчезновении профиля.
+func TestListOwnerDirectoryErrors(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		users *directoryFake
+		want  error
+		calls int
+	}{
+		{"отказ", &directoryFake{err: usecase.ErrUserDirectoryUnavailable}, usecase.ErrUserDirectoryUnavailable, 1},
+		{"нет владельца", &directoryFake{missing: true}, usecase.ErrUserDirectoryInconsistent, 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := &listRepo{rows: usecase.ListRows{Items: []domain.NotebookSummary{{ID: 1, OwnerID: 42}}}}
+			uc := usecase.NewNotebookUsecase(repo, activeSession{}, nil, usecase.WithUsers(test.users))
+			if _, err := uc.List(t.Context(), 7, usecase.ListInput{}); !errors.Is(err, test.want) {
+				t.Fatal(err)
+			}
+			if repo.calls != test.calls || test.users.calls != test.calls {
+				t.Fatalf("calls: repository=%d Identity=%d", repo.calls, test.users.calls)
+			}
+			repo.rows = usecase.ListRows{}
+			if _, err := uc.List(t.Context(), 7, usecase.ListInput{}); err != nil || test.users.calls != test.calls {
+				t.Fatalf("empty page: %v, Identity calls=%d", err, test.users.calls)
+			}
+		})
+	}
+}

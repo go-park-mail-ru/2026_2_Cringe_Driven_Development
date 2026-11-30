@@ -127,7 +127,7 @@ func TestCloneCompleteIndependentDocument(t *testing.T) {
 		t.Fatal(settings, err)
 	}
 	page, err := uc.List(ctx, 2, usecase.ListInput{})
-	if err != nil || len(page.Items) != 1 || page.Items[0].ID != clone.ID {
+	if err != nil || len(page.Items) != 2 || page.Items[0].ID != clone.ID || page.Items[1].ID != src.ID {
 		t.Fatalf("copy missing from own list: %+v %v", page, err)
 	}
 	if _, err = uc.EditCell(ctx, clone.ID, 2, clone.Revision, clone.Cells[0].ID, "independent"); err != nil {

@@ -16,9 +16,9 @@ func TestListUsesOneRuntimeLookup(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		repo := NewMockRepository(ctrl)
 		sessions := NewMockActiveSessions(ctrl)
-		repo.EXPECT().ListPage(ctx, int64(7), ListQuery{Limit: 24}).Return(ListRows{Items: []domain.NotebookSummary{{ID: 1, PreviewCode: "one"}, {ID: 2, PreviewCode: "two"}}}, nil)
+		repo.EXPECT().ListPage(ctx, int64(7), ListQuery{Limit: 24}).Return(ListRows{Items: []domain.NotebookSummary{{ID: 1, OwnerID: 7, PreviewCode: "one"}, {ID: 2, OwnerID: 7, PreviewCode: "two"}}}, nil)
 		sessions.EXPECT().ActiveNotebook(ctx, int64(7)).Return(active, nil).Times(1)
-		got, err := NewNotebookUsecase(repo, sessions, nil).List(ctx, 7, ListInput{})
+		got, err := NewNotebookUsecase(repo, sessions, nil, WithUsers(listUsers{})).List(ctx, 7, ListInput{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -70,4 +70,12 @@ func TestCreateAtomicInitialCell(t *testing.T) {
 	if _, err := uc.Create(context.Background(), 7, " \t "); !errors.Is(err, ErrEmptyName) {
 		t.Fatal(err)
 	}
+}
+
+// listUsers возвращает профиль владельца для тестов списка.
+type listUsers struct{ Users }
+
+// BatchGet возвращает профиль владельца тестовых блокнотов.
+func (listUsers) BatchGet(context.Context, []int64) (map[int64]domain.NotebookReader, error) {
+	return map[int64]domain.NotebookReader{7: {ID: 7, Login: "owner"}}, nil
 }

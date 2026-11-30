@@ -7,12 +7,13 @@ import (
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/ipynb"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/pgtest"
 )
 
 func TestImportNotebookPersistenceAndRollback(t *testing.T) {
 	repo, pool := testRepository(t)
 	ctx := t.Context()
-	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, nil, usecase.WithImportDecoder(ipynb.DecodeImport))
+	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, nil, usecase.WithImportDecoder(ipynb.DecodeImport), usecase.WithUsers(pgtest.UsersFixture{DB: repo.db}))
 	raw := []byte(`{"nbformat":4,"nbformat_minor":5,"metadata":{"a":1},"cells":[{"id":"a","cell_type":"code","source":"print(1)","outputs":[{"text":"1"}],"execution_count":1},{"cell_type":"raw"},{"id":"b","cell_type":"markdown","source":"текст","attachments":{"image":{"image/png":"YWJj"}}}]}`)
 	n, skipped, err := uc.Import(ctx, 1, "Imported", raw)
 	if err != nil || skipped != 1 || n.CellsCount != 2 || n.PreviewCode != "print(1)" {

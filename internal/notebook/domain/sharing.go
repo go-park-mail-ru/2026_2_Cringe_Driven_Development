@@ -1,5 +1,10 @@
 package domain
 
+// NotebookListRole определяет роль пользователя для карточки блокнота.
+type NotebookListRole string
+
+const NotebookListRoleOwner NotebookListRole = "owner"
+
 // ShareRole определяет права адресного читателя.
 type ShareRole string
 

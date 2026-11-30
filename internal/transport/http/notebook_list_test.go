@@ -66,7 +66,7 @@ func TestNotebookListCursorPipeline(t *testing.T) {
 	repo := NewMockRepository(gomock.NewController(t))
 	stamp := time.Date(2026, 11, 13, 0, 0, 0, 123456000, time.UTC)
 	codec := notebookcursor.New([]byte("pipeline-key"))
-	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, codec)
+	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, codec, usecase.WithUsers(listUsers{}))
 	tokens := usersecurity.NewAccessToken([]byte("jwt-test-secret"), time.Hour)
 	access, err := tokens.Issue(testClaims(1))
 	if err != nil {
@@ -85,7 +85,7 @@ func TestNotebookListCursorPipeline(t *testing.T) {
 		return rec
 	}
 	repo.EXPECT().ListPage(gomock.Any(), int64(1), usecase.ListQuery{Limit: 1, Search: "note"}).Return(usecase.ListRows{
-		Items: []notebookdomain.NotebookSummary{{ID: 2, Name: "note", UpdatedAt: stamp}, {ID: 1, Name: "note old", UpdatedAt: stamp}}, MatchedCount: 2, TotalCount: 3,
+		Items: []notebookdomain.NotebookSummary{{ID: 2, OwnerID: 1, Role: notebookdomain.NotebookListRoleOwner, Name: "note", UpdatedAt: stamp}, {ID: 1, OwnerID: 1, Role: notebookdomain.NotebookListRoleOwner, Name: "note old", UpdatedAt: stamp}}, MatchedCount: 2, TotalCount: 3,
 	}, nil)
 	rec := call("?search=note&limit=1")
 	var first api.NotebookListPage
@@ -93,7 +93,7 @@ func TestNotebookListCursorPipeline(t *testing.T) {
 		t.Fatalf("first: %s %v", rec.Body, err)
 	}
 	repo.EXPECT().ListPage(gomock.Any(), int64(1), usecase.ListQuery{Limit: 24, Search: "note", After: &usecase.ListPosition{ID: 2, UpdatedAt: stamp}}).Return(usecase.ListRows{
-		Items: []notebookdomain.NotebookSummary{{ID: 1, Name: "note old", UpdatedAt: stamp}}, MatchedCount: 2, TotalCount: 3,
+		Items: []notebookdomain.NotebookSummary{{ID: 1, OwnerID: 1, Role: notebookdomain.NotebookListRoleOwner, Name: "note old", UpdatedAt: stamp}}, MatchedCount: 2, TotalCount: 3,
 	}, nil)
 	rec = call("?search=note&cursor=" + url.QueryEscape(*first.NextCursor))
 	var last api.NotebookListPage
@@ -110,4 +110,12 @@ func TestNotebookListCursorPipeline(t *testing.T) {
 			t.Fatalf("bad cursor: %d %s", rec.Code, rec.Body)
 		}
 	}
+}
+
+// listUsers возвращает публичный профиль владельца для теста курсора.
+type listUsers struct{ usecase.Users }
+
+// BatchGet возвращает профиль владельца карточек теста.
+func (listUsers) BatchGet(context.Context, []int64) (map[int64]notebookdomain.NotebookReader, error) {
+	return map[int64]notebookdomain.NotebookReader{1: {ID: 1, Login: "owner"}}, nil
 }
