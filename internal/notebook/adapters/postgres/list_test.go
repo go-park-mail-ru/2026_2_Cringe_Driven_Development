@@ -33,16 +33,16 @@ func TestNotebookListTransaction(t *testing.T) {
 						counts.WillReturnError(failure)
 					} else {
 						counts.WillReturnRows(pgxmock.NewRows([]string{"total", "matched"}).AddRow(int64(9), int64(9)))
-						page := db.ExpectQuery(`SELECT id,name,cells_count,preview_code,updated_at FROM workspace.notebooks`).WithArgs(int64(7), 25)
+						page := db.ExpectQuery(`SELECT n.id,n.name,n.cells_count,n.preview_code,n.updated_at,n.owner_id`).WithArgs(int64(7), 25)
 						switch stage {
 						case "query":
 							page.WillReturnError(failure)
 						case "scan":
-							page.WillReturnRows(pgxmock.NewRows([]string{"id", "name", "cells", "preview", "updated", "comments"}).AddRow("not-an-int", "name", 1, "", time.Now(), int64(0)))
+							page.WillReturnRows(pgxmock.NewRows([]string{"id", "name", "cells", "preview", "updated", "comments", "owner_id", "role"}).AddRow("not-an-int", "name", 1, "", time.Now(), int64(0), int64(7), "owner"))
 						case "rows":
-							page.WillReturnRows(pgxmock.NewRows([]string{"id", "name", "cells", "preview", "updated", "comments"}).AddRow(int64(3), "name", 1, "", time.Now(), int64(0)).RowError(0, failure))
+							page.WillReturnRows(pgxmock.NewRows([]string{"id", "name", "cells", "preview", "updated", "comments", "owner_id", "role"}).AddRow(int64(3), "name", 1, "", time.Now(), int64(0), int64(7), "owner").RowError(0, failure))
 						default:
-							page.WillReturnRows(pgxmock.NewRows([]string{"id", "name", "cells", "preview", "updated", "comments"}))
+							page.WillReturnRows(pgxmock.NewRows([]string{"id", "name", "cells", "preview", "updated", "comments", "owner_id", "role"}))
 						}
 						switch stage {
 						case "success":

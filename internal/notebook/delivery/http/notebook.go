@@ -22,7 +22,7 @@ func NewHandler(uc usecase.Usecase) *Handler {
 	return &Handler{uc: uc}
 }
 
-// ListNotebooks returns a page of the current owner's notebook summaries.
+// ListNotebooks возвращает карточки доступных пользователю блокнотов.
 func (h *Handler) ListNotebooks(ctx context.Context, req api.ListNotebooksRequestObject) (api.ListNotebooksResponseObject, error) {
 	input := usecase.ListInput{Limit: req.Params.Limit, Cursor: req.Params.Cursor}
 	if req.Params.Search != nil {
@@ -42,6 +42,8 @@ func (h *Handler) ListNotebooks(ctx context.Context, req api.ListNotebooksReques
 			PreviewCode:      n.PreviewCode,
 			HasActiveSession: n.HasActiveSession,
 			Name:             n.Name,
+			OwnerLogin:       n.OwnerLogin,
+			Role:             api.NotebookSummaryRole(n.Role),
 			CellsCount:       n.CellsCount,
 			CommentsCount:    n.CommentsCount,
 			UpdatedAt:        n.UpdatedAt,

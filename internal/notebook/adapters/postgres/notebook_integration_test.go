@@ -140,7 +140,7 @@ func TestNotebookTransactionsAndResults(t *testing.T) {
 func TestPreviewAndExactSizeAcrossOperations(t *testing.T) {
 	repo, _ := testRepository(t)
 	ctx := context.Background()
-	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, notebookcursor.New([]byte("list-test-key")))
+	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, notebookcursor.New([]byte("list-test-key")), usecase.WithUsers(pgtest.UsersFixture{DB: repo.db}))
 	n, err := uc.Create(ctx, 1, "preview")
 	if err != nil {
 		t.Fatal(err)
@@ -360,7 +360,7 @@ func TestSessionBadgeSurvivesResultsAndEndsWithSession(t *testing.T) {
 	repo, _ := testRepository(t)
 	ctx := context.Background()
 	active := &activeNotebook{}
-	uc := usecase.NewNotebookUsecase(repo, active, notebookcursor.New([]byte("list-test-key")))
+	uc := usecase.NewNotebookUsecase(repo, active, notebookcursor.New([]byte("list-test-key")), usecase.WithUsers(pgtest.UsersFixture{DB: repo.db}))
 	n, err := uc.Create(ctx, 1, "active")
 	if err != nil {
 		t.Fatal(err)

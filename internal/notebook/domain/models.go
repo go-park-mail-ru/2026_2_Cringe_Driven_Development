@@ -52,6 +52,9 @@ type Notebook struct {
 
 // NotebookSummary нужен списку: только база, без файла.
 type NotebookSummary struct {
+	OwnerID          int64
+	OwnerLogin       string
+	Role             NotebookListRole
 	PreviewCode      string
 	HasActiveSession bool
 	ID               int64
