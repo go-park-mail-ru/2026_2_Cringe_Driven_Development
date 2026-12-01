@@ -22,6 +22,13 @@
 
 ## OnlineConf
 
+`make build-services` собирает `bin/onlineconf`, а `make services-check` запускает
+тесты пакета OnlineConf с race detector. Для `make services-test` подготовьте
+одноразовые PostgreSQL и Redis (`SERVICE_TEST_DATABASE_URL` и `REDIS_TEST_ADDR`)
+и окружение агента через `make agent-setup`. В этой проверке отдельный процесс
+OnlineConf обращается к Identity по mTLS. Запрос `GET /admin/keys` с действующей
+сессией получает 403 до выдачи роли `onlineconf_admin` и 200 после выдачи.
+
 1. Подготовьте PostgreSQL, Redis, S3 и TLS для отдельного Identity по
    [руководству](identity-grpc.md). Примените миграции от владельца схемы и
    выдайте app-роли Identity право `SELECT` на `identity.onlineconf_admins`.

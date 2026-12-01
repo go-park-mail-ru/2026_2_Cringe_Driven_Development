@@ -69,22 +69,28 @@ contract-tools: $(REDOCLY)
 contract-lint: $(REDOCLY)
 	$(REDOCLY) lint spec/openapi.json --config spec/redocly.yaml
 
-generate: contract-lint
-	cd internal/transport/http/api && go tool oapi-codegen -config cfg.yaml ../../../../spec/openapi.json
-	cd internal/app/onlineconf/api && go tool oapi-codegen -config cfg.yaml ../../../../spec/onlineconf/openapi.json
+generate: contract-lint onlineconf-http
+	cd internal/transport/http/api && $(GO) tool oapi-codegen -config cfg.yaml ../../../../spec/openapi.json
+
+.PHONY: onlineconf-http onlineconf-http-check
+onlineconf-http:
+	cd internal/app/onlineconf/api && $(GO) tool oapi-codegen -config cfg.yaml ../../../../spec/onlineconf/openapi.json
 
 # Сверяем с повторной генерацией, включая ещё не добавленные в index изменения.
-contract-check: contract-lint
-	@generated="$$(mktemp)"; config="$$(mktemp)"; \
-	trap 'rm -f "$$generated" "$$config"' EXIT; \
-	sed "s|^output:.*|output: $$generated|" internal/transport/http/api/cfg.yaml > "$$config"; \
-	(cd internal/transport/http/api && go tool oapi-codegen -config "$$config" ../../../../spec/openapi.json) && \
-	diff -u internal/transport/http/api/api.gen.go "$$generated"
-	@generated="$$(mktemp)"; config="$$(mktemp)"; \
-	trap 'rm -f "$$generated" "$$config"' EXIT; \
-	sed "s|^output:.*|output: $$generated|" internal/app/onlineconf/api/cfg.yaml > "$$config"; \
-	(cd internal/app/onlineconf/api && go tool oapi-codegen -config "$$config" ../../../../spec/onlineconf/openapi.json) && \
-	diff -u internal/app/onlineconf/api/api.gen.go "$$generated"
+define check-generated-http
+	@temporary="$$(mktemp -d)" || exit; \
+	trap 'rm -rf "$$temporary"' EXIT; \
+	sed "s|^output:.*|output: $$temporary/api.gen.go|" $(1)/cfg.yaml > "$$temporary/cfg.yaml" && \
+	(cd $(1) && $(GO) tool oapi-codegen -config "$$temporary/cfg.yaml" $(2)) && \
+	diff -u $(1)/api.gen.go "$$temporary/api.gen.go"
+endef
+
+contract-check: contract-lint onlineconf-http-check
+	$(call check-generated-http,internal/transport/http/api,../../../../spec/openapi.json)
+
+onlineconf-http-check: $(REDOCLY)
+	$(REDOCLY) lint spec/onlineconf/openapi.json --config spec/redocly.yaml
+	$(call check-generated-http,internal/app/onlineconf/api,../../../../spec/onlineconf/openapi.json)
 
 -include .env
 
@@ -176,10 +182,9 @@ workspace-http-check: $(REDOCLY)
 	GO="$(GO)" python3 scripts/generate-identity-http.py --service workspace --check
 	$(REDOCLY) lint spec/workspace/openapi.json --config spec/redocly.yaml
 
-contract-generate-services: identity-http workspace-http
+contract-generate-services: identity-http workspace-http onlineconf-http
 
-contract-check-services: identity-http-check workspace-http-check $(REDOCLY)
-	$(REDOCLY) lint spec/onlineconf/openapi.json --config spec/redocly.yaml
+contract-check-services: identity-http-check workspace-http-check onlineconf-http-check
 	$(GO) test ./internal/contracttests -run TestHTTP -count=1
 
 identity-proto-check:
@@ -207,7 +212,7 @@ proto-check:
 .PHONY: build-services services-test services-check migration-test
 build-services:
 	@mkdir -p $(BIN_DIR)
-	@for service in identity workspace environments migrate identity-admin; do \
+	@for service in identity workspace environments onlineconf migrate identity-admin; do \
 		$(GO) build -o "$(BIN_DIR)/$$service" "./cmd/$$service" || exit; \
 	done
 
@@ -223,4 +228,4 @@ services-test: build-services
 		$(GO) test -race -count=1 ./internal/user/delivery/grpc -run '^TestMicroservicesProcesses$$'
 
 services-check: build-services contract-check-services proto-check
-	$(GO) test -race ./internal/app/identity ./internal/app/workspace ./internal/app/environments ./internal/lifecycle ./internal/transport/... ./internal/runtimesession/... ./internal/runtime/...
+	$(GO) test -race ./internal/app/identity ./internal/app/workspace ./internal/app/environments ./internal/app/onlineconf/... ./internal/lifecycle ./internal/transport/... ./internal/runtimesession/... ./internal/runtime/...
