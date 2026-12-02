@@ -87,15 +87,15 @@ Runtime всегда активен при корректной конфигур
 ```sh
 RUNTIME_TEST_DATABASE_URL=postgres://... \
 REDIS_TEST_ADDR=127.0.0.1:6379 \
-go test -race ./internal/app ./internal/runtimesession/... -count=1
+go test -race ./internal/app/workspace ./internal/runtimesession/... -count=1
 ```
 
 Тест создаёт собственные схему PostgreSQL и Redis prefix. Проверяется
 HTTP/BFF/JWT → сессия → fake provisioning/agent → события → ячейки PostgreSQL → cleanup,
 включая конфликт второй сессии и отзыв доступа через logout-all.
-Fake не подтверждает работоспособность Selectel или настоящего Python.
-Реальный smoke проводят на согласованном стенде по runtime-provisioning.md;
-он должен дополнительно проверить пользовательский API и вывод в ipynb.
+Для настоящего Python используйте `make local-smoke` после `make up`.
+Для проверки Selectel и подготовки VPS нужен согласованный стенд из
+[runtime-provisioning.md](runtime-provisioning.md).
 
 ## Очередь, пакет и память kernel
 

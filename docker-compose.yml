@@ -1,92 +1,231 @@
+name: cellestial-local
+
+x-service: &service
+  healthcheck:
+    test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9091/readyz"]
+    interval: 3s
+    timeout: 2s
+    retries: 20
+
+x-tls: &tls
+  TLS_CA_FILE: /tls/ca.crt
+  TLS_CERT_FILE: /tls/tls.crt
+  TLS_KEY_FILE: /tls/tls.key
+
+x-s3: &s3
+  AWS_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: devkey
+  AWS_SECRET_ACCESS_KEY: devsecret
+  AWS_ENDPOINT_URL_S3: http://s3:8333
+
+x-service-dependencies: &service-dependencies
+  certificates:
+    condition: service_completed_successfully
+  migrate:
+    condition: service_completed_successfully
+
 services:
-  api:
+  certificates:
     build:
       context: .
-      dockerfile: build/main.Dockerfile
-    ports:
-      - "${PORT:-8080}:${PORT:-8080}"
+      dockerfile: build/services.Dockerfile
+      target: local-init
+    image: ${COMPOSE_PROJECT_NAME:-cellestial-local}-init
     environment:
-      - HOST=${HOST:-0.0.0.0}
-      - PORT=${PORT:-8080}
-      - LOG_LEVEL=${LOG_LEVEL:-info}
-      - WRITE_TIMEOUT=${WRITE_TIMEOUT:-15s}
-      - READ_TIMEOUT=${READ_TIMEOUT:-15s}
-      - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
-      - POSTGRES_HOST=${POSTGRES_HOST:-db}
-      - POSTGRES_DB=${POSTGRES_DB:-app_db}
-      - JWT_SECRET=${JWT_SECRET}
-      - TOTP_ENCRYPTION_KEY=${TOTP_ENCRYPTION_KEY}
-      - BFF_API_KEY=${BFF_API_KEY}
-      - ACCESS_TOKEN_TTL=${ACCESS_TOKEN_TTL:-15m}
-      - REFRESH_TOKEN_TTL=${REFRESH_TOKEN_TTL:-720h}
-      - REDIS_HOST=${REDIS_HOST:-redis}
-      - REDIS_PORT=${REDIS_PORT:-6379}
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis-local-development}
-      - REDIS_DB=${REDIS_DB:-0}
-      - REDIS_DIAL_TIMEOUT=${REDIS_DIAL_TIMEOUT:-2s}
-      - REDIS_OPERATION_TIMEOUT=${REDIS_OPERATION_TIMEOUT:-1s}
-      # Локальные значения и сам S3 — в docker-compose.override.yml.
-      - AWS_REGION=${AWS_REGION:-}
-      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
-      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
-      - AWS_ENDPOINT_URL_S3=${AWS_ENDPOINT_URL_S3:-}
-      - S3_AVATARS_BUCKET=${S3_AVATARS_BUCKET:-}
-      - S3_PRIVATE_FILES_BUCKET=${S3_PRIVATE_FILES_BUCKET:-}
-      - S3_AVATARS_PUBLIC_URL=${S3_AVATARS_PUBLIC_URL:-}
-      # Локальная разработка: фейковый провайдер, реальное облако не используется.
-      - RUNTIME_PROVIDER=fake
-      # ТОЛЬКО ДЛЯ ЛОКАЛЬНОЙ РАЗРАБОТКИ (base64 от 32 нулевых байт). Не использовать в production.
-      - RUNTIME_SECRETS_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      LOCAL_UID: ${LOCAL_UID:-1000}
+      LOCAL_GID: ${LOCAL_GID:-1000}
+    volumes:
+      - ./.local:/output
+      - ./scripts/local/certificates.sh:/init.sh:ro
+    entrypoint: ["/bin/sh", "/init.sh"]
+
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME:-cellestial-local}-init
+    pull_policy: never
+    volumes:
+      - ./scripts/local/database.sh:/init.sh:ro
+    entrypoint: ["/bin/sh", "/init.sh"]
     depends_on:
-      redis:
-        condition: service_healthy
       db:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:$${PORT:-8080}/health"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-      start_period: 10s
-    restart: unless-stopped
-
-  redis:
-    image: redis:8-alpine
-    # Только для локальной разработки; продовая конфигурация и Vault живут в infra.
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis-local-development}
-      REDISCLI_AUTH: ${REDIS_PASSWORD:-redis-local-development}
-    command:
-      - /bin/sh
-      - -ec
-      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --appendfsync everysec --maxmemory 128mb --maxmemory-policy noeviction
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-    restart: unless-stopped
+      certificates:
+        condition: service_completed_successfully
 
   db:
     image: postgres:18-alpine
     environment:
-      - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
-      - POSTGRES_DB=${POSTGRES_DB:-app_db}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      POSTGRES_USER: cellestial
+      POSTGRES_PASSWORD: cellestial-local
+      POSTGRES_DB: cellestial
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-app_db}"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cellestial", "-d", "cellestial"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  s3:
+    image: chrislusf/seaweedfs:4.48
+    command: ["mini", "-dir=/data", "-ip=s3", "-ip.bind=0.0.0.0", "-bucket=cellestial-avatars-local,cellestial-private-files-local"]
+    environment: *s3
+    ports:
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
+    volumes:
+      - s3_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8333/healthz"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  s3-init:
+    image: chrislusf/seaweedfs:4.48
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        printf '%s\n' \
+          's3.bucket.access -name cellestial-private-files-local -user anonymous -access none' \
+          's3.bucket.access -name cellestial-avatars-local -user anonymous -access Read' \
+          | weed shell -master=s3:9333 -filer=s3:8888
+    depends_on:
+      s3:
+        condition: service_healthy
+
+  identity:
+    <<: *service
+    build:
+      context: .
+      dockerfile: build/services.Dockerfile
+      target: identity
+    environment:
+      <<: [*tls, *s3]
+      DATABASE_URL: postgres://identity_app:app-local@db/cellestial?sslmode=disable
+      BFF_API_KEY: ${BFF_API_KEY:?set BFF_API_KEY in .env}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?set TOTP_ENCRYPTION_KEY in .env}
+      S3_AVATARS_BUCKET: cellestial-avatars-local
+      S3_AVATARS_PUBLIC_URL: http://localhost:${S3_PORT:-8333}/cellestial-avatars-local
+      WORKSPACE_GRPC_ADDR: workspace:9090
+    ports:
+      - "127.0.0.1:${IDENTITY_HTTP_PORT:-8081}:8080"
+    volumes:
+      - ./.local/tls/identity:/tls:ro
+    depends_on:
+      <<: *service-dependencies
+      redis:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+
+  workspace:
+    <<: *service
+    build:
+      context: .
+      dockerfile: build/services.Dockerfile
+      target: workspace
+    environment:
+      <<: *tls
+      DATABASE_URL: postgres://workspace_app:app-local@db/cellestial?sslmode=disable
+      BFF_API_KEY: ${BFF_API_KEY:?set BFF_API_KEY in .env}
+      WORKSPACE_CURSOR_KEY: ${WORKSPACE_CURSOR_KEY:?set WORKSPACE_CURSOR_KEY in .env}
+      IDENTITY_GRPC_ADDR: identity:9090
+      ENVIRONMENTS_GRPC_ADDR: environments:9090
+      ONLINECONF_URL: https://onlineconf:8080
+      ONLINECONF_WORKSPACE_KEY: ${ONLINECONF_WORKSPACE_KEY:?set ONLINECONF_WORKSPACE_KEY in .env}
+    ports:
+      - "127.0.0.1:${WORKSPACE_HTTP_PORT:-8082}:8080"
+    volumes:
+      - ./.local/tls/workspace:/tls:ro
+    depends_on:
+      <<: *service-dependencies
+      identity:
+        condition: service_healthy
+      environments:
+        condition: service_healthy
+      onlineconf:
+        condition: service_healthy
+
+  environments:
+    <<: *service
+    build:
+      context: .
+      dockerfile: build/services.Dockerfile
+      target: environments
+    user: "0:0"
+    environment:
+      <<: *tls
+      DATABASE_URL: postgres://environments_app:app-local@db/cellestial?sslmode=disable
+      RUNTIME_PROVIDER: local-docker
+      RUNTIME_ENV_NAME: ${COMPOSE_PROJECT_NAME:-cellestial-local}
+      RUNTIME_LOCAL_DOCKER_NETWORK: ${COMPOSE_PROJECT_NAME:-cellestial-local}-runtime
+      RUNTIME_LOCAL_AGENT_IMAGE: ${COMPOSE_PROJECT_NAME:-cellestial-local}-runtime-agent
+      RUNTIME_PYTHON_IMAGE: ${COMPOSE_PROJECT_NAME:-cellestial-local}-kernel
+      RUNTIME_SECRETS_KEY: ${RUNTIME_SECRETS_KEY:?set RUNTIME_SECRETS_KEY in .env}
+      RUNTIME_TLS_CA_CERT_FILE: /tls/ca.crt
+      RUNTIME_TLS_CA_KEY_FILE: /tls/ca.key
+      RUNTIME_WARM_POOL_SIZE: "0"
+      RUNTIME_STARTUP_TIMEOUT: 2m
+    networks: [default, runtime]
+    volumes:
+      - ./.local/tls/environments:/tls:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on: *service-dependencies
+
+  onlineconf:
+    <<: *service
+    build:
+      context: .
+      dockerfile: build/services.Dockerfile
+      target: onlineconf
+    environment:
+      <<: *tls
+      DATABASE_URL: postgres://onlineconf_app:app-local@db/cellestial?sslmode=disable
+      BFF_API_KEY: ${BFF_API_KEY:?set BFF_API_KEY in .env}
+      IDENTITY_GRPC_ADDR: identity:9090
+      ONLINECONF_WORKSPACE_KEY: ${ONLINECONF_WORKSPACE_KEY:?set ONLINECONF_WORKSPACE_KEY in .env}
+      REDIS_DB: "1"
+    ports:
+      - "127.0.0.1:${ONLINECONF_HTTP_PORT:-8085}:8080"
+    volumes:
+      - ./.local/tls/onlineconf:/tls:ro
+    depends_on:
+      <<: *service-dependencies
+      redis:
+        condition: service_healthy
+      identity:
+        condition: service_healthy
+
+  runtime-agent-image:
+    profiles: [images]
+    image: ${COMPOSE_PROJECT_NAME:-cellestial-local}-runtime-agent
+    build:
+      context: .
+      dockerfile: runtime-agent/images/agent.Dockerfile
+
+  kernel-image:
+    profiles: [images]
+    image: ${COMPOSE_PROJECT_NAME:-cellestial-local}-kernel
+    build:
+      context: runtime-agent
+      dockerfile: images/python.Dockerfile
+
+networks:
+  runtime:
+    name: ${COMPOSE_PROJECT_NAME:-cellestial-local}-runtime
 
 volumes:
-  redis_data:
   postgres_data:
+  redis_data:
+  s3_data:

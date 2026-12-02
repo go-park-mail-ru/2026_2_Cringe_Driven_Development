@@ -7,20 +7,7 @@ permissions:
   contents: read
 
 jobs:
-  source:
-    name: Classify backend source
-    runs-on: ubuntu-latest
-    outputs:
-      kind: ${{ steps.source.outputs.kind }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check service entrypoints
-        id: source
-        run: bash scripts/classify-backend-source.sh
-
   images:
-    needs: source
-    if: needs.source.outputs.kind == 'services'
     name: Build ${{ matrix.service }} image
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -61,8 +48,6 @@ jobs:
           [[ "$source" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" ]]
 
   smoke:
-    needs: source
-    if: needs.source.outputs.kind == 'services'
     name: Service contracts and mTLS smoke
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -118,4 +103,33 @@ jobs:
       - name: Check HTTP and gRPC between services
         run: |
           make agent-setup
-          make services-test
+          make services-test migration-test
+
+  local-stack:
+    name: Run local Compose stack and Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Configure local stack
+        run: |
+          {
+            for key in BFF_API_KEY JWT_SECRET WORKSPACE_CURSOR_KEY ONLINECONF_WORKSPACE_KEY; do
+              printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
+            done
+            for key in TOTP_ENCRYPTION_KEY RUNTIME_SECRETS_KEY; do
+              printf '%s=%s\n' "$key" "$(openssl rand -base64 32)"
+            done
+          } > .env
+      - name: Check login, notebook and real Python output
+        run: |
+          make up
+          make health
+          make local-smoke
+      - name: Show local service logs
+        if: failure()
+        run: make logs
+      - name: Stop local stack
+        if: always() && hashFiles('.env') != ''
+        run: make down

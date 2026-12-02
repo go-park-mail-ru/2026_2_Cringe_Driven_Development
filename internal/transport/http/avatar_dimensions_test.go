@@ -112,7 +112,7 @@ func newAvatarDimensionFixture(t *testing.T) avatarDimensionFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.handler, err = NewRouter(Server{UserHandler: userdelivery.NewHandler(&profileUsers{}, userdelivery.WithProfile(avatars, "https://avatars.example.com"))}, tokens, allowSessions{}, "test-key")
+	f.handler, err = userdelivery.NewIdentityRouter(userdelivery.NewHandler(&profileUsers{}, userdelivery.WithProfile(avatars, "https://avatars.example.com")), tokens, allowSessions{}, "test-key")
 	if err != nil {
 		t.Fatal(err)
 	}

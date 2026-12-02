@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/migrations"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/monolithdb"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -47,7 +47,7 @@ func twoFactorPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if err = migrations.Up(ctx, pool); err != nil {
+	if err = monolithdb.Up(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	return pool

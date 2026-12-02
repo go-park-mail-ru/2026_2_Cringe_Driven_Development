@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/monolithdb"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/usecase"
-	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/migrations"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,7 +44,7 @@ func TestProfilePostgresIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if err = migrations.Up(ctx, pool); err != nil {
+	if err = monolithdb.Up(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	repo := NewUserRepository(pool)

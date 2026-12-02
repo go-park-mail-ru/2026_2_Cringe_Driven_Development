@@ -1,4 +1,4 @@
-package app
+package workspace
 
 import (
 	"context"
@@ -81,7 +81,7 @@ func (a *realSessionAgent) process(ctx context.Context, id uuid.UUID) (*realAgen
 	if err != nil {
 		return nil, err
 	}
-	root, err := filepath.Abs("../../runtime-agent")
+	root, err := filepath.Abs("../../../runtime-agent")
 	if err != nil {
 		return nil, err
 	}

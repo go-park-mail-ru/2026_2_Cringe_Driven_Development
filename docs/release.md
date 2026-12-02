@@ -28,16 +28,13 @@ Release — `contents: write`; CD/Ansible GHCR credentials не получают
 
 ## Автоматическая подготовка выпуска
 
-CI классифицирует исходники по дереву Git проверяемого SHA. Полный набор
-`cmd/identity/main.go`, `cmd/workspace/main.go`, `cmd/environments/main.go`
-выбирает выпуск микросервисов. Неполный набор точек входа блокирует выпуск.
-
 ### Микросервисы и manifest v2
 
 Job Service checks запускается из CI для PR, push в `main` и ручной проверки.
-Матрица собирает три образа из одного SHA, проверяет их упаковку и OCI labels.
+Матрица собирает четыре образа из одного SHA, проверяет их упаковку и OCI labels.
 Отдельный job проверяет воспроизводимость OpenAPI и Protobuf и прогоняет HTTP/gRPC
-smoke с тестовым mTLS, PostgreSQL и Redis.
+smoke с тестовым mTLS, PostgreSQL и Redis. Compose job проверяет локальную
+инициализацию, вход, блокнот и выполнение Python в Jupyter kernel.
 
 Каждый образ содержит запускаемый сервис и `migrate`. Образ Identity также
 содержит `identity-admin`. В Environments входят provisioning tools,
@@ -53,8 +50,8 @@ done
 
 После trusted push в `main` публикация v2 ждёт Service checks, lint, unit/integration
 tests, контракты и проверку реального Python kernel. Для каждого сервиса
-используется отдельный GHCR package `cellestial-identity`, `cellestial-workspace`
-или `cellestial-environments`. При первом выпуске GHCR может создать их как
+используется отдельный GHCR package `cellestial-identity`, `cellestial-workspace`,
+`cellestial-environments` или `cellestial-onlineconf`. При первом выпуске GHCR может создать их как
 закрытые. В настройках каждого package привяжите его к репозиторию backend,
 разрешите workflow запись и установите Public, затем повторите CI.
 Путь выпуска проверяет анонимный pull по digest с пустым Docker config.
@@ -98,89 +95,17 @@ done
 версии агентского артефакта и Python kernel. Перед очисткой кандидатов сверяйте
 ссылки по manifest, истории Deployment и инвентарю runtime-VPS.
 
-### Выпуск монолита до переключения
-
-Production Release `release-<полный 40-hex SHA>` для монолита публикуется
-после push в `main` и успешных обязательных проверок. PR и ручной CI
-пропускают публикацию backend production-выпуска.
-Образ имеет теги `sha-<SHA>` и `main`, без `latest`; источник выкатки — digest из manifest.
-Архив получается через pull опубликованного digest → docker save → gzip, без второй сборки.
-Перед публикацией архив загружается через docker load с проверкой image ID.
-
-Release сначала создаётся draft. После загрузки и повторной проверки файлов
-публикуется immutable Release с generated changelog, PR/compare ссылками, SHA,
-ссылкой на исходный CI run и командой скачивания по digest. Файлы:
-
-- `backend-image.tar.gz`: Docker-образ для самостоятельной загрузки;
-- `release.json`: `format_version: 1`, `source_sha`, `image_ref`, `ci_url`,
-  `build.platform`, `build.image_id`, `archive.name`, `archive.size`, `archive.sha256`;
-- `SHA256SUMS`: SHA256 архива и точных байтов `release.json`.
-
-Автоматические GitHub source archives не являются сборочными артефактами.
-Скачивание файлов: Release → Assets либо `gh release download <tag> -R
-Cringe-Driven-Development-Team/backend`. Затем:
-
-```sh
-sha256sum -c SHA256SUMS
-docker load -i backend-image.tar.gz
-```
-
-При повторе CI опубликованный выпуск полностью проверяется и используется без
-пересборки backend или изменения файлов. Публикации одного SHA сериализованы.
-Если загрузка оборвалась, draft с `release.json` фиксирует digest: повтор берёт
-именно его, восстанавливает архив и проверяет соответствие checkpoint перед
-добавлением отсутствующих файлов. Несогласованные файлы не перезаписываются.
-Если checkpoint ещё не загружен и опубликованного выпуска нет, повтор может собрать
-образ заново; завершённый Release никогда не пересобирается.
-
 ## Самостоятельный CD и повторное применение infra
 
-После публикации выпуска монолита CI вызывает `workflow_dispatch` workflow `CD` на `main`, передавая
-конкретный `release_tag`. Вызывающая job имеет только `contents: read`, `actions: write`.
-На `release: published` автоматизация не полагается: публикация через `GITHUB_TOKEN`
-не запускает следующий workflow. Ошибка dispatch — отдельная ошибка CI job;
-Release остаётся готовым, его можно выкатить вручную без пересборки.
-
-Ручной путь: Actions → **CD** → **Run workflow** → branch `main`. Поле «Тег выпуска
-(необязательно)» (`release_tag`):
-
-- пусто или только пробелы — CD внутри очереди `backend-production` обновляет
-  `origin/main` и идёт по её основной цепочке (`git rev-list --first-parent`) от новых
-  коммитов к старым. Выбирается первый commit с опубликованным Release
-  `release-<полный SHA>`; draft и prerelease пропускаются, учитываются все страницы
-  Releases. Порядок публикации, отметка Latest, conclusion CI и история Deployments
-  на выбор не влияют. HEAD без Release не мешает: берётся ближайший предок с Release;
-- тег, например `release-0123456789012345678901234567890123456789`, скопированный со
-  страницы [Releases](https://github.com/Cringe-Driven-Development-Team/backend/releases), —
-  выкатывается ровно он; пробелы по краям обрезаются, неверный тег отклоняется и не
-  заменяется автоматическим выбором.
-
-Выбранный Release затем проходит все проверки ниже. Если он повреждён, неоднозначен
-или не immutable, либо подходящего Release нет, CD останавливается до доступа к VPS
-и не берёт более старый выпуск. В Summary указаны способ выбора, release tag, SHA и
-digest. CI после публикации по-прежнему передаёт точный тег.
-У CD собственный run, история и Summary. Разрешены текущий подтверждённый выпуск
-и новый выпуск, происходящий от текущего. Старую версию выбирают через Rollback.
-Внутри общей production concurrency-секции CD заново читает Deployments: запоздавший
-запуск предка не откатывает более новую успешную выкатку. Расходящаяся история
-и неизвестное последнее состояние отклоняются, требуют сверки истории и состояния.
-
-До доступа к SSH проверяются публикация/immutability, точный tag и его commit,
-manifest, контрольные суммы скачанных файлов, разрешённый backend package/digest
-и анонимный pull. Draft, отсутствующий выпуск, несогласованные SHA/digest/checksum
-отклоняются с причиной в логе. Dispatch HEAD не определяет образ.
-
-Каждый CD получает актуальную `infra/main`, пишет её SHA в Summary и передаёт
-`backend_image_ref=ghcr.io/cringe-driven-development-team/backend@sha256:<64 hex>`
-в `infra/ansible/deploy-backend.yml`. Штатная выкатка скачивает образ из GHCR;
-архив на VPS не загружается. Повторный CD текущего Release снова запускает playbook,
-применяя свежие переменные, включая `runtime_extra_env`. Infra шаблонизирует их
-в `.env` и Compose, а Compose пересоздаёт API при изменении окружения.
-Совпадение digest не является условием пропуска playbook.
+В Actions запустите **CD** на ветке `main`. Поле `release_tag` принимает точный
+тег опубликованного выпуска. Если поле пустое, CD выбирает подходящий выпуск
+по истории `origin/main` внутри очереди `backend-production`. CD проверяет
+manifest v2, контрольные суммы и digest образов до доступа к VPS. В Summary
+записываются выбранный выпуск и ревизия `infra/main`.
 
 ### CD и Rollback микросервисов
 
-После появления микросервисов в `main` CD принимает manifest v2 и параметр
+CD принимает manifest v2 и параметр
 `services`. Значение `all` выбирает полный комплект. Для выборочной
 выкладки укажи имена через запятую, например `identity,workspace`.
 Соседние сервисы остаются на наблюдаемых digest. Выборочный выпуск проходит
@@ -270,7 +195,6 @@ CD, повторная выкатка и Rollback используют одну 
 Deployment получает `in_progress`. Для успешной выкладки и отката Ansible
 должен завершиться с кодом 0. Для каждого выбранного сервиса должны совпасть
 запрошенный и наблюдаемый digest, а проверки `image` и `ready` должны пройти.
-Для монолита локальная готовность берётся из Docker health запущенного контейнера.
 Summary показывает образ и готовность. История допускает дополнительное поле
 `smoke` в старых артефактах. Ошибка регистрации статуса видна отдельно.
 

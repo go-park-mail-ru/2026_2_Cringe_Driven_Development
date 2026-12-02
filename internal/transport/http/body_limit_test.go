@@ -12,7 +12,6 @@ import (
 	notebookdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/delivery/http"
 	notebookusecase "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	usersecurity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/security"
-	userdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/delivery/http"
 	"go.uber.org/mock/gomock"
 )
 
@@ -39,7 +38,7 @@ func TestOversizedSourceReturns413WithoutStorage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			handler, err := NewRouter(Server{UserHandler: userdelivery.NewHandler(nil), NotebookHandler: notebookdelivery.NewHandler(uc)}, tokens, allowSessions{}, "test-key")
+			handler, err := newWorkspaceTestRouter(WorkspaceHandlers{NotebookHandler: notebookdelivery.NewHandler(uc)}, tokens, allowSessions{}, "test-key")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -61,7 +60,7 @@ func TestOversizedSourceReturns413WithoutStorage(t *testing.T) {
 	}
 }
 
-func TestNotebookBodyLimitDoesNotChangeAuthRoutes(t *testing.T) {
+func TestIdentityBodyLimitRejectsOversizedAuthRequests(t *testing.T) {
 	for _, path := range []string{"/auth/register", "/auth/login", "/auth/refresh", "/auth/logout"} {
 		f := newRouterFixture(t)
 		req := routerRequest(http.MethodPost, BaseURL+path, "test-key", f.access)
@@ -69,8 +68,8 @@ func TestNotebookBodyLimitDoesNotChangeAuthRoutes(t *testing.T) {
 		req.Body = io.NopCloser(strings.NewReader(body))
 		req.ContentLength = int64(len(body))
 		rec := serveRouter(f.handler, req)
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("%s: status=%d want original JSON validation 400", path, rec.Code)
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("%s: status=%d want 413", path, rec.Code)
 		}
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/adapters/agentrpc"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/adapters/ansible"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/adapters/fake"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/adapters/localdocker"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/adapters/openstack"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/adapters/pki"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/adapters/postgres"
@@ -107,7 +108,7 @@ type Independent struct {
 }
 
 // BuildIndependent сохраняет исходный provisioning, переводя команды хоста на gRPC.
-func BuildIndependent(ctx context.Context, cfg config.RuntimeConfig, pool *pgxpool.Pool, dialer *agentrpc.Dialer, metrics ...*observability.HTTPClientMetrics) (Independent, error) {
+func BuildIndependent(ctx context.Context, cfg config.RuntimeConfig, pool *pgxpool.Pool, dialer *agentrpc.Dialer, agentPort int, metrics ...*observability.HTTPClientMetrics) (Independent, error) {
 	if cfg.Provider == "fake" {
 		p, err := assemble(ctx, cfg, pool)
 		if err != nil {
@@ -115,24 +116,48 @@ func BuildIndependent(ctx context.Context, cfg config.RuntimeConfig, pool *pgxpo
 		}
 		return Independent{Control: usecase.NewIntentService(p.repo, newService(p.repo, cfg), serviceSettings(cfg)), Targets: p.repo, Worker: p.worker(ownerName(), workerLease)}, nil
 	}
-	if cfg.Provider != "openstack" {
+	p := parts{cfg: cfg, repo: postgres.NewRepository(pool)}
+	var monitoringCA []byte
+	var issueCertificate func(string, string) ([]byte, []byte, error)
+	switch cfg.Provider {
+	case "local-docker":
+		caCert, err := os.ReadFile(cfg.TLSCACertFile)
+		if err != nil {
+			return Independent{}, fmt.Errorf("runtime: read local agent CA: %w", err)
+		}
+		caKey, err := os.ReadFile(cfg.TLSCAKeyFile)
+		if err != nil {
+			return Independent{}, fmt.Errorf("runtime: read local agent CA key: %w", err)
+		}
+		secrets, err := pki.New(cfg.SecretsKey, caCert, caKey, systemClock{})
+		if err != nil {
+			return Independent{}, err
+		}
+		provider, err := localdocker.New(ctx, cfg, agentPort, caCert, metrics...)
+		if err != nil {
+			return Independent{}, err
+		}
+		p.cloud, p.host, p.sec = provider, provider, secrets
+		issueCertificate = secrets.IssueAgentCertificate
+	case "openstack":
+		if cfg.MonitoringClientCAFile != "" {
+			var err error
+			monitoringCA, err = os.ReadFile(cfg.MonitoringClientCAFile)
+			if err != nil || !x509.NewCertPool().AppendCertsFromPEM(monitoringCA) {
+				return Independent{}, errors.New("runtime: cannot load monitoring client CA")
+			}
+		}
+		adapters, err := buildOpenStack(ctx, cfg, systemClock{}, true, metrics...)
+		if err != nil {
+			return Independent{}, err
+		}
+		p.cloud, p.host, p.sec = adapters.cloud, adapters.host, adapters.secrets
+		issueCertificate = adapters.secrets.IssueAgentCertificate
+	default:
 		return Independent{}, errors.New("runtime: invalid provider")
 	}
-	var monitoringCA []byte
-	if cfg.MonitoringClientCAFile != "" {
-		var err error
-		monitoringCA, err = os.ReadFile(cfg.MonitoringClientCAFile)
-		if err != nil || !x509.NewCertPool().AppendCertsFromPEM(monitoringCA) {
-			return Independent{}, errors.New("runtime: cannot load monitoring client CA")
-		}
-	}
-	adapters, err := buildOpenStack(ctx, cfg, systemClock{}, true, metrics...)
-	if err != nil {
-		return Independent{}, err
-	}
-	p := parts{cfg: cfg, repo: postgres.NewRepository(pool), cloud: adapters.cloud, host: adapters.host, sec: adapters.secrets}
 	transport := &usecase.AgentGRPCSettings{
-		IssueCertificate: adapters.secrets.IssueAgentCertificate, JobFence: p.repo.AgentJobFence,
+		IssueCertificate: issueCertificate, JobFence: p.repo.AgentJobFence,
 		MonitoringScraperIP: cfg.MonitoringScraperIP, MonitoringClientCA: monitoringCA,
 	}
 	worker := p.workerWithAgent(ownerName(), workerLease, agentrpc.NewProvisioning(dialer), transport)

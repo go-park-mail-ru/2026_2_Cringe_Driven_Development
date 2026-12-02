@@ -64,7 +64,7 @@ func profileRouter(t *testing.T, users *profileUsers, avatars *profileAvatars) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := NewRouter(Server{UserHandler: userdelivery.NewHandler(users, userdelivery.WithProfile(avatars, "https://avatars.example.com"))}, tokens, allowSessions{}, "test-key")
+	h, err := userdelivery.NewIdentityRouter(userdelivery.NewHandler(users, userdelivery.WithProfile(avatars, "https://avatars.example.com")), tokens, allowSessions{}, "test-key")
 	if err != nil {
 		t.Fatal(err)
 	}

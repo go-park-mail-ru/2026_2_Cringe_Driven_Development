@@ -66,3 +66,7 @@ COPY runtime-agent/requirements.txt runtime-agent/deploy/cellestial-agent.servic
 USER app
 EXPOSE 9090 9091
 CMD ["./environments"]
+
+# Инструменты инициализации нужны только локальному Compose.
+FROM service-runtime AS local-init
+RUN apk add --no-cache openssl postgresql-client

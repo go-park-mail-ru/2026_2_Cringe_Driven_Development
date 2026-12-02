@@ -53,7 +53,7 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	if err != nil {
 		return err
 	}
-	components, err := runtime.BuildIndependent(startup, c.Runtime, pool, dialer, observability.NewHTTPClientMetrics(reg))
+	components, err := runtime.BuildIndependent(startup, c.Runtime, pool, dialer, c.AgentPort, observability.NewHTTPClientMetrics(reg))
 	if err != nil {
 		logger.Warn("environments dependency initialization failed", "error_code", observability.ErrorCode(err))
 		return errors.New("cannot initialize Environments dependencies")

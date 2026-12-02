@@ -49,7 +49,7 @@ func newCommentsHTTPFixture(t *testing.T) commentsHTTPFixture {
 			t.Fatal(err)
 		}
 	}
-	router, err := NewRouter(Server{NotebookHandler: notebookdelivery.NewHandler(uc)}, issuer, allowSessions{}, "comments-bff")
+	router, err := newWorkspaceTestRouter(WorkspaceHandlers{NotebookHandler: notebookdelivery.NewHandler(uc)}, issuer, allowSessions{}, "comments-bff")
 	if err != nil {
 		t.Fatal(err)
 	}

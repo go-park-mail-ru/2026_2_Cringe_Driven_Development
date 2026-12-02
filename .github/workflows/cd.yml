@@ -69,6 +69,7 @@ jobs:
         env:
           SOURCE_WORKFLOW: ${{ github.workflow_ref }}
         run: |
+          echo "RELEASE_ARTIFACT_FILE=$RUNNER_TEMP/deployment-result.json" >> "$GITHUB_ENV"
           echo "RELEASE_STATE_FILE=$RUNNER_TEMP/backend-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json" >> "$GITHUB_ENV"
           printf '# Backend production: %s\n\nRun: %s/actions/runs/%s/attempts/%s\n\nПодготовка операции; состояние VPS не проверено.\n' \
             "$RELEASE_ACTION" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
@@ -85,18 +86,6 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Select deployment format
-        id: source
-        run: bash scripts/classify-backend-source.sh
-      - name: Select microservice orchestration
-        if: steps.source.outputs.kind == 'services'
-        run: |
-          echo 'RELEASE_MODE=services' >> "$GITHUB_ENV"
-          echo "RELEASE_ARTIFACT_FILE=$RUNNER_TEMP/deployment-result.json" >> "$GITHUB_ENV"
-      - name: Validate monolith operation inputs
-        if: steps.source.outputs.kind == 'monolith'
-        run: |
-          [[ "$RELEASE_SERVICES" == all && "$RELEASE_FIRST_CUTOVER" == false && "$RELEASE_CLEAN_START" == false ]]
       - name: Initialize operation report
         id: init
         run: python3 scripts/release/release.py init
@@ -146,7 +135,6 @@ jobs:
           ssh-keygen -F cellestial.ru -f "$RUNNER_TEMP/backend-deploy/known_hosts" > /dev/null
           echo "ANSIBLE_VAULT_PASSWORD_FILE=$RUNNER_TEMP/backend-deploy/vault-pass" >> "$GITHUB_ENV"
       - name: Reconcile VPS2 after an interrupted operation
-        if: steps.source.outputs.kind == 'services'
         env:
           GH_TOKEN: ${{ github.token }}
           ANSIBLE_DIR: ${{ github.workspace }}/infra/ansible
@@ -170,7 +158,7 @@ jobs:
         run: python3 scripts/release/release.py health
       - name: Save observed microservice versions
         id: observation
-        if: always() && steps.init.outcome == 'success' && steps.source.outputs.kind == 'services'
+        if: always() && steps.init.outcome == 'success'
         run: python3 scripts/release/release.py observation
       - name: Upload deployment evidence
         id: artifact

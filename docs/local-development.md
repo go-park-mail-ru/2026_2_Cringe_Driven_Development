@@ -1,24 +1,37 @@
 # Локальная разработка backend
 
-Запуск Identity, Workspace, Environments и gRPC-агента в этой версии
-описан в [руководстве по сервисам](microservices.md). Для переноса данных
-используйте [порядок миграции монолита](microservices-migration.md).
-Команды Compose и запуск `cmd/main` ниже относятся к выпущенной версии
-монолита до переноса схем.
-
 ## Запуск и проверки
 
-Нужны Go из `go.mod`, C-компилятор для `-race`, Make, Docker Compose и Node.js
-с npm для проверки контракта. Для агента нужен Python 3.13.
+Для локального стека нужны Docker Engine 26 или новее с Compose v2 и Python 3.
+Для Go-проверок нужны Go из `go.mod`, C-компилятор для `-race`, Make и
+Node.js с npm для OpenAPI. Для тестов агента нужен Python 3.13.
 
-1. Скопируйте `.env.example` в `.env`. Заполните JWT и BFF secrets разными
-   случайными значениями. Для TOTP и runtime используйте разные ключи согласно
-   примеру. Go вне Compose запускайте с `RUNTIME_PROVIDER=fake`.
-2. Выполните `make doctor` и `make up`. Compose поднимает Go API, PostgreSQL,
-   Redis и S3-совместимый SeaweedFS. `make health` проверяет готовность,
-   `make logs` показывает логи, `make down` останавливает сервисы.
-3. Для отдельной сборки используйте `make build`. Перед проверкой полного diff
-   запустите `make check-fast` и тесты изменённых пакетов.
+1. Скопируйте `.env.example` в `.env` и заполните шесть ключей по комментариям.
+2. Выполните `make up`. Compose поднимает Identity, Workspace, Environments и
+   OnlineConf, PostgreSQL, Redis и S3. При первом запуске он выпускает локальные
+   сертификаты и применяет миграции каждой схемы от её владельца. Сервисы работают
+   от отдельных прикладных ролей.
+3. Выполните `make health`, затем `make local-smoke`. Smoke регистрирует локальную
+   учётную запись, входит, открывает блокнот и проверяет вывод `42` от настоящего
+   Jupyter kernel. Для запуска ядра Environments создаёт локальный gRPC runtime-agent
+   и использует Docker socket. Этот режим предназначен для локальной разработки.
+4. `make logs` показывает логи, `make run` запускает стек в foreground.
+   `make down` останавливает стек и убирает его запущенные агенты. База, Redis
+   и S3 сохраняются в именованных томах. Остановите активные runtime-сессии
+   перед `make down`. При остановке стека удаляются временные файлы и контейнеры
+   окружений. Для продолжения работы после запуска создайте новую runtime-сессию.
+
+| Сервис | HTTPS на loopback |
+| --- | --- |
+| Identity | `https://identity.internal.cellestial.ru:8081` |
+| Workspace | `https://workspace.internal.cellestial.ru:8082` |
+| OnlineConf | `https://onlineconf.internal.cellestial.ru:8085` |
+
+HTTPS API требует ключ `X-BFF-Key` из `.env` и сертификат BFF из `.local/tls/bff`.
+Для curl направьте DNS-имя на `127.0.0.1` через `--resolve` и передайте сертификат,
+ключ и CA через `--cert`, `--key` и `--cacert`. Порты можно менять в `.env`.
+Для отдельных процессов используйте [руководство](microservices.md), для переноса
+данных из резервной копии — [инструкцию миграции](microservices-migration.md).
 
 ## OnlineConf
 
@@ -199,9 +212,9 @@ AWS_REGION=us-east-1 AWS_ACCESS_KEY_ID=devkey AWS_SECRET_ACCESS_KEY=devsecret \
 ## Проверки перед PR
 
 - `make check` проверяет release-скрипты, форматирование, vet, зависимости,
-  сборку, race-тесты, линтер и OpenAPI. `make docker-build` проверяет образ API.
+  сборку, race-тесты, линтер и OpenAPI. `make docker-build` собирает локальные сервисные образы.
 - `make test` формирует `coverage.out`. Порог 60% сравнивается до округления.
-  Сгенерированные Go-файлы, `cmd/main` и `migrations` исключены из метрики.
+  Сгенерированные Go-файлы, миграции и фикстура старой схемы исключены из метрики.
   Отчёт можно открыть через `go tool cover -func=coverage.out`.
 - CI предоставляет PostgreSQL и Redis. Для локальных интеграционных тестов
   задайте `TEST_POSTGRES_DSN`, `RUNTIME_TEST_DATABASE_URL`, `REDIS_TEST_ADDR`

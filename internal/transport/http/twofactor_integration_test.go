@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/monolithdb"
 	userdb "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/postgres"
 	userredis "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/redis"
 	usersecurity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/security"
 	userdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/delivery/http"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/usecase"
-	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/migrations"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -59,7 +59,7 @@ func TestTwoFactorHTTPPostgresRedis(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if err = migrations.Up(ctx, pool); err != nil {
+	if err = monolithdb.Up(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	client := goredis.NewClient(&goredis.Options{Addr: addr, Password: os.Getenv("REDIS_TEST_PASSWORD"), MaxRetries: -1})
@@ -86,7 +86,7 @@ func TestTwoFactorHTTPPostgresRedis(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, err := NewRouter(Server{UserHandler: userdelivery.NewHandler(uc)}, tokens, sessions, "test-key")
+	router, err := userdelivery.NewIdentityRouter(userdelivery.NewHandler(uc), tokens, sessions, "test-key")
 	if err != nil {
 		t.Fatal(err)
 	}

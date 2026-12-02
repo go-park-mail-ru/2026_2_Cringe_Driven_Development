@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/migrations"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/monolithdb"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -17,7 +17,7 @@ func legacyDatabase(t *testing.T) (*pgxpool.Pool, Inventory) {
 	t.Helper()
 	db, _ := serviceDatabase(t)
 	ctx := t.Context()
-	if err := migrations.Up(ctx, db); err != nil {
+	if err := monolithdb.Up(ctx, db); err != nil {
 		t.Fatal(err)
 	}
 	i := Inventory{Version: 1, SourceSchema: "public", AdmissionStopped: true, QueueDrained: true, ProcessesStopped: true, AutomationStopped: true,

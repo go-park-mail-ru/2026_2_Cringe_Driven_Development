@@ -18,7 +18,7 @@ Redis auth-сессии/лимитеры; секреты — JWT, TOTP, BFF key,
   X-BFF-Key до пользовательской авторизации и чтения тела. Отсутствующий, неверный
   или повторный ключ возвращает `403 s2s_forbidden`, включая гостевые маршруты.
   Сгенерированный адаптер переиспользует существующие HTTP handlers/usecases;
-  Go-модели временно общие с монолитом, публичный OpenAPI самодостаточен.
+  Go-модели общие с базовым HTTP-контрактом, публичный OpenAPI самодостаточен.
 - [Protobuf](../proto/cellestial/identity/v1/identity.proto) →
   [interceptors](../internal/transport/rpc/) →
   [Session handler](../internal/user/delivery/grpc/session.go) →

@@ -89,8 +89,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Install release callback test tools
-        run: python -m pip install ansible-core==2.19.7
       - name: Workflow lint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Release producer contract tests
@@ -108,6 +106,12 @@ jobs:
           AWS_SECRET_ACCESS_KEY: devsecret
           S3_PRIVATE_FILES_BUCKET: cellestial-private-files-local
           S3_PRIVATE_FILES_SMOKE: '1'
+          BFF_API_KEY: private-files-test
+          JWT_SECRET: private-files-test
+          WORKSPACE_CURSOR_KEY: private-files-test
+          ONLINECONF_WORKSPACE_KEY: private-files-test
+          TOTP_ENCRYPTION_KEY: private-files-test
+          RUNTIME_SECRETS_KEY: private-files-test
         run: |
           docker compose up -d s3 s3-init
           docker compose wait s3-init
@@ -197,136 +201,14 @@ jobs:
             echo "python_ref=cellestial-kernel-python:local" >> "$GITHUB_OUTPUT"
           fi
 
+  # Pinned course-sync automation checks for a successful job named docker.
   docker:
     name: docker
+    needs: [contract, kernel-images, service-checks]
     runs-on: ubuntu-latest
-    needs: [lint, test, contract, kernel-images]
-    outputs:
-      image_ref: ${{ steps.deployment.outputs.image_ref || steps.preflight.outputs.image_ref }}
-      release_tag: ${{ steps.preflight.outputs.release_tag }}
-      source_kind: ${{ steps.source.outputs.kind }}
-    permissions:
-      contents: write
-      packages: write
-    concurrency:
-      group: backend-release-${{ github.sha }}
-      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v7
-      - name: Check source for monolith release
-        id: source
-        if: github.repository == 'Cringe-Driven-Development-Team/backend' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: bash scripts/classify-backend-source.sh
-      - name: Reuse published release or draft checkpoint
-        id: preflight
-        if: steps.source.outputs.kind == 'monolith'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release/artifacts.py preflight
-      - uses: docker/setup-buildx-action@v4
-      - name: Login to GHCR
-        if: steps.source.outputs.kind == 'monolith'
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Lowercase image name
-        id: image
-        env:
-          REPOSITORY: ${{ github.repository }}
-        run: printf 'name=ghcr.io/%s\n' "${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - name: Sanitize ref name
-        id: ref
-        env:
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          name=${REF_NAME,,}
-          name=${name//[^a-z0-9._-]/-}
-          echo "name=${name}" >> "$GITHUB_OUTPUT"
-      - name: Image metadata
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ steps.image.outputs.name }}
-          flavor: latest=false
-          tags: |
-            type=sha,format=long
-            type=raw,value=pr-${{ steps.ref.outputs.name }}-{{sha}},enable=${{ github.event_name == 'workflow_dispatch' }}
-            type=raw,value=main,enable=${{ steps.source.outputs.kind == 'monolith' }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-      - name: Build and publish
-        if: steps.source.outputs.kind != 'services' && steps.preflight.outputs.build != 'false'
-        id: build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: build/main.Dockerfile
-          platforms: linux/amd64
-          push: ${{ steps.source.outputs.kind == 'monolith' }}
-          build-args: |
-            RUNTIME_PYTHON_IMAGE=${{ needs.kernel-images.outputs.python_ref }}
-            RUNTIME_AGENT_VERSION=${{ github.sha }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Export deployment image reference
-        id: deployment
-        if: steps.source.outputs.kind == 'monolith' && steps.preflight.outputs.build != 'false'
-        env:
-          IMAGE_NAME: ${{ steps.image.outputs.name }}
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          set -euo pipefail
-          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "image_ref=$IMAGE_NAME@$IMAGE_DIGEST" >> "$GITHUB_OUTPUT"
-
-      - name: Verify public package and anonymous digest access
-        if: steps.source.outputs.kind == 'monolith'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_REPOSITORY: ${{ github.repository }}
-          BACKEND_IMAGE_REF: ${{ steps.deployment.outputs.image_ref || steps.preflight.outputs.image_ref }}
-        run: |
-          set -euo pipefail
-          metadata=$(gh api orgs/Cringe-Driven-Development-Team/packages/container/backend)
-          jq -e --arg repository "$EXPECTED_REPOSITORY" \
-            '.visibility == "public" and .repository.full_name == $repository' <<< "$metadata" > /dev/null
-          jq '{visibility, repository: .repository.full_name}' <<< "$metadata"
-          docker_config=$(mktemp -d)
-          trap 'rm -rf "$docker_config"' EXIT
-          docker --config "$docker_config" pull --platform linux/amd64 "$BACKEND_IMAGE_REF"
-
-      - name: Publish verified immutable Release
-        if: steps.source.outputs.kind == 'monolith'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BACKEND_IMAGE_REF: ${{ steps.deployment.outputs.image_ref || steps.preflight.outputs.image_ref }}
-        run: python3 scripts/release/artifacts.py publish
-
-  dispatch-cd:
-    name: dispatch-cd
-    needs: docker
-    if: needs.docker.outputs.source_kind == 'monolith' && needs.docker.outputs.release_tag != '' && vars.PRODUCTION_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Dispatch prepared Release to CD
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.docker.outputs.release_tag }}
-        run: |
-          if ! gh workflow run cd.yml --repo "$GITHUB_REPOSITORY" --ref main -f "release_tag=$RELEASE_TAG"; then
-            echo "::error::Release is prepared, but CD dispatch failed. Run CD manually with $RELEASE_TAG."
-            printf '## CD dispatch failed\n\nRelease %s remains prepared. Run CD manually with this tag. Deployment success is unknown.\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          printf '## CD dispatched\n\nRelease: %s. Follow the separate CD run and production Deployment for its result.\n' "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+      - name: Confirm service image checks
+        run: echo 'Service image and smoke checks passed.'
 
   service-checks:
     uses: ./.github/workflows/service-checks.yml
@@ -335,8 +217,8 @@ jobs:
 
   publish-services:
     name: Publish microservice release
-    needs: [docker, service-checks, kernel-images]
-    if: github.repository == 'Cringe-Driven-Development-Team/backend' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.docker.outputs.source_kind == 'services'
+    needs: [lint, test, contract, service-checks, kernel-images]
+    if: github.repository == 'Cringe-Driven-Development-Team/backend' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -360,7 +242,7 @@ jobs:
         run: python3 scripts/release/service_artifacts.py publish
 
   course-sync:
-    needs: [lint, test, docker, service-checks]
+    needs: [lint, test, docker]
     if: github.repository == 'Cringe-Driven-Development-Team/backend' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.COURSE_SYNC_ENABLED == 'true'
     permissions:
       contents: read
