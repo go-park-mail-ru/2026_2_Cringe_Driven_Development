@@ -24,3 +24,5 @@ runtime-agent/**/*.egg-info/
 
 .agents
 spec/
+
+.local/

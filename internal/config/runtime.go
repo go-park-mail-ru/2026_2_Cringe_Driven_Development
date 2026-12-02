@@ -13,7 +13,7 @@ import (
 // RuntimeConfig — настройки создания VPS пользовательских сессий (RUNTIME_*).
 // Обязательные поля проверяются при каждом запуске API.
 type RuntimeConfig struct {
-	Provider string // openstack | fake
+	Provider string // openstack | fake | local-docker
 
 	OSAuthURL, OSUsername, OSPassword, OSUserDomainName string
 	OSProjectID, OSRegion, AvailabilityZone             string
@@ -24,6 +24,7 @@ type RuntimeConfig struct {
 	MonitoringScraperIP, MonitoringClientCAFile         string
 	TLSClientCertFile, TLSClientKeyFile                 string
 	WorkDir                                             string
+	LocalDockerNetwork, LocalAgentImage                 string
 
 	SecretsKey       []byte
 	RootDiskGiB      int
@@ -96,6 +97,8 @@ func loadRuntime(lookup func(string) (string, bool)) (RuntimeConfig, error) {
 	r.MonitoringScraperIP = get("RUNTIME_MONITORING_SCRAPER_IP", "")
 	r.MonitoringClientCAFile = get("RUNTIME_MONITORING_CLIENT_CA_FILE", "")
 	r.WorkDir = get("RUNTIME_WORK_DIR", "/var/lib/cellestial/runtime")
+	r.LocalDockerNetwork = get("RUNTIME_LOCAL_DOCKER_NETWORK", "")
+	r.LocalAgentImage = get("RUNTIME_LOCAL_AGENT_IMAGE", "")
 	r.KernelDNS = get("RUNTIME_KERNEL_DNS", "1.1.1.1")
 	r.EnvName = get("RUNTIME_ENV_NAME", "")
 	r.PythonImage = get("RUNTIME_PYTHON_IMAGE", "cellestial-kernel-python:local")
@@ -104,6 +107,9 @@ func loadRuntime(lookup func(string) (string, bool)) (RuntimeConfig, error) {
 	r.MaxConcurrentOps = integer("RUNTIME_MAX_CONCURRENT_OPS", 2)
 	r.MaxActive = integer("RUNTIME_MAX_ACTIVE", 3)
 	r.WarmPoolSize = 2
+	if r.Provider == "local-docker" {
+		r.WarmPoolSize = 0
+	}
 	if raw := get("RUNTIME_WARM_POOL_SIZE", ""); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 0 {
@@ -120,8 +126,8 @@ func loadRuntime(lookup func(string) (string, bool)) (RuntimeConfig, error) {
 		return RuntimeConfig{}, bad
 	}
 
-	if r.Provider != "openstack" && r.Provider != "fake" {
-		return RuntimeConfig{}, errors.New("invalid RUNTIME_PROVIDER: expected openstack or fake")
+	if r.Provider != "openstack" && r.Provider != "fake" && r.Provider != "local-docker" {
+		return RuntimeConfig{}, errors.New("invalid RUNTIME_PROVIDER: expected openstack, fake or local-docker")
 	}
 	key, err := base64.StdEncoding.DecodeString(get("RUNTIME_SECRETS_KEY", ""))
 	if err != nil || len(key) != 32 {
@@ -141,6 +147,26 @@ func loadRuntime(lookup func(string) (string, bool)) (RuntimeConfig, error) {
 	// свои ресурсы, и ошибочное умолчание задело бы ресурсы другого окружения.
 	if r.Provider == "fake" && r.EnvName == "" {
 		r.EnvName = "dev-fake"
+	}
+	if r.Provider == "local-docker" {
+		for _, req := range []struct{ name, value string }{
+			{"RUNTIME_ENV_NAME", r.EnvName},
+			{"RUNTIME_TLS_CA_CERT_FILE", r.TLSCACertFile},
+			{"RUNTIME_TLS_CA_KEY_FILE", r.TLSCAKeyFile},
+			{"RUNTIME_LOCAL_DOCKER_NETWORK", r.LocalDockerNetwork},
+			{"RUNTIME_LOCAL_AGENT_IMAGE", r.LocalAgentImage},
+		} {
+			if req.value == "" {
+				return RuntimeConfig{}, fmt.Errorf("%s is not set", req.name)
+			}
+		}
+		switch r.LocalDockerNetwork {
+		case "bridge", "host", "none":
+			return RuntimeConfig{}, errors.New("invalid RUNTIME_LOCAL_DOCKER_NETWORK: expected a dedicated bridge")
+		}
+		if r.WarmPoolSize != 0 {
+			return RuntimeConfig{}, errors.New("RUNTIME_WARM_POOL_SIZE must be zero for local-docker")
+		}
 	}
 
 	if r.Provider == "openstack" {

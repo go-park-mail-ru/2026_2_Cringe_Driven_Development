@@ -85,12 +85,12 @@ func TestHTTPImmediateRevocationAcrossInstances(t *testing.T) {
 	for i, s := range stores {
 		// CurrentUser здесь фикстура, а logout/refresh используют настоящий usecase.
 		uc := usecase.NewUserUsecase(nil, s, tokens, nil, usersecurity.RefreshTokens{}, time.Hour)
-		srv := Server{UserHandler: userdelivery.NewHandler(&sessionHTTPUsecase{UserUsecase: uc}), NotebookHandler: notebookdelivery.NewHandler(bffNotebooks{})}
+		srv := serviceRouterHandlers{UserHandler: userdelivery.NewHandler(&sessionHTTPUsecase{UserUsecase: uc}), NotebookHandler: notebookdelivery.NewHandler(bffNotebooks{})}
 		var err error
 		if i == 1 {
-			routers[i], err = NewRouter(srv, tokens, checker, "bff")
+			routers[i], err = newServiceRouterFixture(srv, tokens, checker, "bff")
 		} else {
-			routers[i], err = NewRouter(srv, tokens, s, "bff")
+			routers[i], err = newServiceRouterFixture(srv, tokens, s, "bff")
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -134,16 +134,7 @@ func TestHTTPImmediateRevocationAcrossInstances(t *testing.T) {
 	expect(request(1, "POST", "/notebooks", access, `{"name":"Notebook"}`, "bff"), 201)
 	checker.fail.Store(true)
 	expect(request(1, "GET", "/users/me", access, "", "bff"), 500)
-	expect(request(1, "POST", "/notebooks", access, `{"name":"Notebook"}`, "bff"), 500)
-	healthChecks := checker.calls.Load()
-	healthReq := httptest.NewRequest("GET", "/health", nil)
-	healthReq.Header.Set("Authorization", "Bearer "+access)
-	healthResp := httptest.NewRecorder()
-	routers[1].ServeHTTP(healthResp, healthReq)
-	expect(healthResp.Code, 200)
-	if checker.calls.Load() != healthChecks {
-		t.Fatal("health touched Redis")
-	}
+	expect(request(1, "POST", "/notebooks", access, `{"name":"Notebook"}`, "bff"), 503)
 	checker.fail.Store(false)
 	expect(request(0, "POST", "/auth/logout", access, `{"refresh_token":"`+deviceRefresh+`"}`, "bff"), 401)
 	expect(request(1, "GET", "/users/me", device, "", "bff"), 200)
@@ -166,7 +157,7 @@ func TestHTTPImmediateRevocationAcrossInstances(t *testing.T) {
 	// Авторизация, проверенная до завершения отзыва, может пройти; последующие проверки должны падать.
 	inFlight, _, _ := issue(3)
 	entered, release := make(chan struct{}), make(chan struct{})
-	blocked, err := NewRouter(Server{UserHandler: userdelivery.NewHandler(&blockedCurrentUser{entered: entered, release: release})}, tokens, stores[1], "bff")
+	blocked, err := newServiceRouterFixture(serviceRouterHandlers{UserHandler: userdelivery.NewHandler(&blockedCurrentUser{entered: entered, release: release})}, tokens, stores[1], "bff")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -91,3 +91,22 @@ def test_unmounted_disk_workspace_fails_closed(settings, tmp_path):
     backend.settings = replace(settings, workspace_path=tmp_path)
     with pytest.raises(RuntimeError, match="workspace mount"):
         backend.workspace_mounts()
+
+
+def test_local_workspace_volume_mount_exposes_only_data(settings, tmp_path, monkeypatch):
+    """Подключите контейнеру Jupyter только подкаталог Docker volume."""
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "data").mkdir()
+    (root / "staging").mkdir(mode=0o700)
+    monkeypatch.setattr("runtime_agent.containers.os.path.ismount", lambda path: path == root)
+    backend = object.__new__(Containers)
+    backend.settings = replace(
+        settings, workspace_path=root, kernel_workspace_volume="cellestial-local-test-volume"
+    )
+
+    (mount,) = backend.workspace_mounts()
+    assert mount["Type"] == "volume"
+    assert mount["Source"] == "cellestial-local-test-volume"
+    assert mount["Target"] == "/workspace"
+    assert mount["VolumeOptions"]["Subpath"] == "data"

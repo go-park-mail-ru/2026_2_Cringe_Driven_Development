@@ -269,3 +269,6 @@ docs/superpowers/
 
 # Redocly CLI для spec/openapi.json
 spec/node_modules/
+
+# Локальные сертификаты и состояние Compose
+.local/

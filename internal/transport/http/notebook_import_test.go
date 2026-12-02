@@ -33,7 +33,7 @@ func importHTTP(t *testing.T) (http.Handler, *MockRepository, string) {
 		t.Fatal(err)
 	}
 	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, nil, usecase.WithImportDecoder(ipynb.DecodeImport))
-	h, err := NewRouter(Server{NotebookHandler: notebookdelivery.NewHandler(uc)}, tokens, allowSessions{}, "test-key")
+	h, err := newWorkspaceTestRouter(WorkspaceHandlers{NotebookHandler: notebookdelivery.NewHandler(uc)}, tokens, allowSessions{}, "test-key")
 	if err != nil {
 		t.Fatal(err)
 	}

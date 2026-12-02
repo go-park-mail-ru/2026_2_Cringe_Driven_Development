@@ -1,8 +1,8 @@
 # Авторизация через BFF
 
-Go API обслуживает серверные запросы BFF. Для запуска обязательны `JWT_SECRET`,
-`BFF_API_KEY`, `S3_AVATARS_BUCKET` и
-`S3_AVATARS_PUBLIC_URL`. `BFF_API_KEY` должен содержать непустой
+Go API обслуживает серверные запросы BFF. Identity использует пару ключей
+Ed25519 для access JWT, Workspace проверяет подпись публичным ключом.
+Identity также требует `S3_AVATARS_BUCKET` и `S3_AVATARS_PUBLIC_URL`. `BFF_API_KEY` должен содержать непустой
 общий секрет Go и BFF; пустое значение или только пробелы останавливают запуск.
 
 | Запрос | Успешный ответ |
@@ -16,7 +16,7 @@ Go API обслуживает серверные запросы BFF. Для за
 `TokenPair` содержит `access_token`, `refresh_token`, `access_expires_in` и
 `refresh_expires_in`. Сроки — целые секунды оставшейся жизни токенов, округлённые
 вверх. Access соответствует JWT `exp`, refresh — сроку сессии в хранилище.
-`ACCESS_TOKEN_TTL` (5 минут в микросервисе Identity, 15 минут в монолите) и `REFRESH_TOKEN_TTL` (30 дней)
+`ACCESS_TOKEN_TTL` (5 минут по умолчанию) и `REFRESH_TOKEN_TTL` (30 дней)
 должны быть не меньше секунды. Refresh заменяет токен; старый повторно не принимается.
 
 Тела refresh/logout обязательны. Отсутствующее или пустое поле — `400 validation_error`,

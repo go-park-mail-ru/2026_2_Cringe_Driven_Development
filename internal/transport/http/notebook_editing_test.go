@@ -12,7 +12,6 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	notebookusecase "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	usersecurity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/security"
-	userdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/delivery/http"
 )
 
 type editingNotebooks struct {
@@ -59,8 +58,7 @@ func TestNotebookEditingBFFPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	notebooks := &editingNotebooks{}
-	handler, err := NewRouter(Server{
-		UserHandler:     userdelivery.NewHandler(nil),
+	handler, err := newWorkspaceTestRouter(WorkspaceHandlers{
 		NotebookHandler: notebookdelivery.NewHandler(notebooks),
 	}, issuer, allowSessions{}, "editing-bff-key")
 	if err != nil {

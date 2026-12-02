@@ -13,7 +13,6 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	notebookusecase "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	usersecurity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/security"
-	userdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/delivery/http"
 	"go.uber.org/mock/gomock"
 )
 
@@ -29,12 +28,11 @@ func TestS2SRejectionDoesNotTouchNotebookStorage(t *testing.T) {
 		for _, invalid := range []string{"missing", "wrong", "previous", "duplicate header"} {
 			t.Run(op.method+op.path+"/"+invalid, func(t *testing.T) {
 				f := newRouterFixture(t)
-				users, access := f.users, f.access
+				access := f.access
 				ctrl := gomock.NewController(t)
 				repo := NewMockRepository(ctrl)
 				uc := notebookusecase.NewNotebookUsecase(repo, notebookusecase.NoActiveSessions{}, notebookcursor.New([]byte("list-test-key")))
-				handler, err := NewRouter(Server{
-					UserHandler:     userdelivery.NewHandler(users),
+				handler, err := newWorkspaceTestRouter(WorkspaceHandlers{
 					NotebookHandler: notebookdelivery.NewHandler(uc),
 				}, usersecurity.NewAccessToken([]byte("jwt-test-secret"), time.Hour), allowSessions{}, "test-key")
 				if err != nil {

@@ -12,6 +12,9 @@ Workspace вызывает Environments для создания и удален�
 flowchart LR
     BFF -->|HTTPS mTLS| Identity
     BFF -->|HTTPS mTLS| Workspace
+    BFF -->|HTTPS mTLS| OnlineConf
+    Workspace -->|HTTPS mTLS| OnlineConf
+    OnlineConf -->|gRPC access and sessions| Identity
     Workspace -->|gRPC users| Identity
     Identity -->|gRPC account cleanup| Workspace
     Workspace -->|gRPC| Environments
@@ -23,6 +26,7 @@ flowchart LR
 | Identity | Регистрация, вход, 2FA, отзыв сессий, профили и удаление аккаунта | `identity.users`, операции удаления, Redis auth, ключи JWT и TOTP, S3 аватаров |
 | Workspace | Блокноты, ячейки, ACL, комментарии, очередь и проекция результатов | Схема `workspace`, ключ подписания курсоров |
 | Environments | Provisioning и удаление VPS, warm pool, leases, доступ к агенту | Схема `environments`, Selectel, SSH, runtime PKI |
+| OnlineConf | Настройки и флаги, административный API | Схема `onlineconf`, снимки конфигурации в Redis |
 | Runtime-agent | Kernel, журнал исполнения и файловые операции | SQLite journal, каталог рабочей сессии, сертификат конкретной VPS |
 
 Блокнот, очередь и запись результатов остаются в одной транзакционной
@@ -38,19 +42,20 @@ flowchart LR
 ## Локальный запуск и контракты
 
 `make build-services` собирает `bin/identity`, `bin/workspace`,
-`bin/environments`, `bin/migrate` и `bin/identity-admin`.
+`bin/environments`, `bin/onlineconf`, `bin/migrate` и `bin/identity-admin`.
 Перед запуском примените миграции отдельной ролью владельца. Каждому
 Go-процессу задаётся `DATABASE_URL` только с правами на его схему.
 При запуске выполняется проверка версии схемы и прав роли.
 
 | Настройка | Процессы и значение |
 | --- | --- |
-| `HTTP_ADDR` | Identity и Workspace, по умолчанию `:8080` |
-| `GRPC_ADDR` | Все сервисы, Go по умолчанию `:9090`, агент `0.0.0.0:9090` |
+| `HTTP_ADDR` | Identity, Workspace и OnlineConf, по умолчанию `:8080` |
+| `GRPC_ADDR` | Identity, Workspace, Environments и агент. Go по умолчанию `:9090`, агент `0.0.0.0:9090` |
 | `ADMIN_ADDR` | Отдельный HTTP listener, Go по умолчанию `:9091`, агент `0.0.0.0:9091` |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_CA_FILE` | Удостоверение текущего процесса и доверенный CA; Go-сервисы с исходящим gRPC используют также ClientAuth EKU |
-| `BFF_API_KEY` | Identity и Workspace |
-| `IDENTITY_GRPC_ADDR`, `ENVIRONMENTS_GRPC_ADDR` | Workspace, внутренние адреса зависимостей |
+| `BFF_API_KEY` | Identity, Workspace и OnlineConf |
+| `IDENTITY_GRPC_ADDR` | Workspace и OnlineConf, внутренний адрес Identity |
+| `ENVIRONMENTS_GRPC_ADDR` | Workspace, внутренний адрес Environments |
 | `WORKSPACE_GRPC_ADDR` | Identity, по умолчанию `workspace:9090` |
 | `WORKSPACE_CURSOR_KEY` | Workspace, минимум 32 байта, отдельный ключ курсоров |
 | `WORKERS_PAUSED` | Все Go-сервисы, `false` по умолчанию. Значение `true` отключает фоновые доменные workers для проверки после переноса |
@@ -62,7 +67,7 @@ Go-процессу задаётся `DATABASE_URL` только с правам
 
 DNS SAN сервисов имеют вид `identity.internal.cellestial.ru`,
 `workspace.internal.cellestial.ru`, `environments.internal.cellestial.ru`,
-`bff.internal.cellestial.ru` и `probe.internal.cellestial.ru`. Python-агент
+`onlineconf.internal.cellestial.ru`, `bff.internal.cellestial.ru` и `probe.internal.cellestial.ru`. Python-агент
 использует имя `agent.<UUID VPS>.internal.cellestial.ru`. Идентичность
 прогретой VPS остаётся идентичностью её записи в пуле после назначения.
 
@@ -81,8 +86,8 @@ gRPC сервиса. Сбой индивидуального VPS не снима
 и укажите их в переменных адресов зависимостей. Тестовый стенд сам
 назначает свободные локальные порты и выпускает тестовые сертификаты.
 
-Контракты для BFF находятся в [Identity](../spec/identity/openapi.json) и
-[Workspace](../spec/workspace/openapi.json). Раздельные версии Protobuf
+Контракты для BFF находятся в [Identity](../spec/identity/openapi.json),
+[Workspace](../spec/workspace/openapi.json) и [OnlineConf](../spec/onlineconf/openapi.json). Раздельные версии Protobuf
 находятся в [proto/cellestial](../proto/cellestial/). Команды
 `make contract-generate-services contract-check-services` обновляют и
 проверяют HTTP API. `make proto-generate proto-check` используют версии,
@@ -106,12 +111,8 @@ deadline — `504`. Исходный текст RPC в ответ не попа�
 готовности файлового окружения может повториться после `Unavailable`
 с исходным `request_id`. Файловые записи автоматически не повторяются.
 
-Текущий production Dockerfile собирает `cmd/main`, а его startup применяет
-старые миграции в `public`. Репозитории этой версии уже используют отдельные
-схемы, поэтому автоматическую сборку и выкладку этой ветки через прежний
-release producer нужно заблокировать до переключения в infra#163.
-До переключения используется выпущенный образ монолита. Локальный запуск
-нового кода выполняется через три отдельные команды выше.
+Штатный локальный запуск — `make up`. Настройка Compose, порты и сценарий
+с настоящим Python описаны в [локальной разработке](local-development.md).
 
 ## Удаление аккаунта
 

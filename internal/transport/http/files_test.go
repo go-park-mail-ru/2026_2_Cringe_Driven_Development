@@ -38,7 +38,7 @@ func TestWorkspaceRoutesRequireS2SAndCurrentPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	uc := &filesRuntime{}
-	handler, err := NewRouter(Server{RuntimeHandler: delivery.NewHandler(uc)}, issuer, allowSessions{}, "file-bff-key")
+	handler, err := newWorkspaceTestRouter(WorkspaceHandlers{RuntimeHandler: delivery.NewHandler(uc)}, issuer, allowSessions{}, "file-bff-key")
 	if err != nil {
 		t.Fatal(err)
 	}

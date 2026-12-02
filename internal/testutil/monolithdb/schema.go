@@ -1,5 +1,5 @@
-// Package migrations хранит SQL-миграции и применяет их при старте.
-package migrations
+// Package monolithdb разворачивает историческую схему для интеграционных тестов.
+package monolithdb
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 //go:embed *.sql
 var files embed.FS
 
-// Up применяет ещё не выполненные встроенные миграции к PostgreSQL.
+// Up применяет встроенные миграции монолита к тестовой БД через переданный pool.
 func Up(ctx context.Context, pool *pgxpool.Pool) error {
 	db := stdlib.OpenDBFromPool(pool)
 	defer db.Close()

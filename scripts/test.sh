@@ -6,11 +6,10 @@ trap 'rm -rf "$coverage_dir"' EXIT
 
 # Прогоняем все пакеты, затем исключаем сгенерированный код и утилиты только из покрытия.
 go test -race -count=1 -coverpkg=./... -coverprofile="$coverage_dir/raw.out" ./...
-# cmd/main только запускает приложение; internal/app остаётся в отчёте.
 module=$(go list -m)
 awk -v prefix="$module/" '
   NR == 1 { print; next }
-  $1 ~ /\/(internal\/transport\/http\/api|cmd\/main|migrations)\// { next }
+  $1 ~ /\/(internal\/transport\/http\/api|internal\/testutil\/monolithdb|migrations)\// { next }
   {
     path = substr($1, length(prefix) + 1)
     sub(/:[0-9].*$/, "", path)

@@ -72,7 +72,7 @@ func TestNotebookListCursorPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewRouter(Server{NotebookHandler: notebookdelivery.NewHandler(uc)}, tokens, allowSessions{}, "test-key")
+	handler, err := newWorkspaceTestRouter(WorkspaceHandlers{NotebookHandler: notebookdelivery.NewHandler(uc)}, tokens, allowSessions{}, "test-key")
 	if err != nil {
 		t.Fatal(err)
 	}

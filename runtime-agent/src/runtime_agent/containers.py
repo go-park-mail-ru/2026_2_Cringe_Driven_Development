@@ -99,6 +99,8 @@ class Containers:
                 raise RuntimeError("Workspace directories must be accessible to the agent")
         if entry.st_uid != os.getuid() or entry.st_mode & 0o077:
             raise RuntimeError("Workspace staging must be private to the agent")
+        if volume := self.settings.kernel_workspace_volume:
+            return [Mount(target="/workspace", source=volume, type="volume", subpath="data")]
         return [Mount(target="/workspace", source=str(root / "data"), type="bind")]
 
     async def start(self):
@@ -106,6 +108,15 @@ class Containers:
         network = await self.network()
         token = secrets.token_urlsafe(32)
         mounts = self.workspace_mounts()
+        labels = {LABEL: self.instance_id}
+        if self.settings.local_runtime_scope and self.settings.local_runtime_session:
+            labels.update(
+                {
+                    "ru.cellestial.local-runtime": self.settings.local_runtime_scope,
+                    "ru.cellestial.local-session": self.settings.local_runtime_session,
+                    "ru.cellestial.local-kind": "kernel",
+                }
+            )
         tmpfs = {
             "/tmp": "rw,nosuid,nodev,size=256m,mode=1777",
             # Расширения C, включая numpy, требуют mmap с правом выполнения.
@@ -135,7 +146,7 @@ class Containers:
                         memswap_limit="1g",
                         nano_cpus=1_000_000_000,
                         pids_limit=128,
-                        labels={LABEL: self.instance_id},
+                        labels=labels,
                         mounts=mounts,
                         tmpfs=tmpfs,
                         environment={

@@ -15,7 +15,6 @@ import (
 	notebookusecase "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/api"
 	usersecurity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/security"
-	userdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/delivery/http"
 	"go.uber.org/mock/gomock"
 )
 
@@ -33,7 +32,7 @@ func newRenameHTTPFixture(t *testing.T) renameHTTPFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewRouter(Server{UserHandler: userdelivery.NewHandler(nil), NotebookHandler: notebookdelivery.NewHandler(notebookusecase.NewNotebookUsecase(repo, notebookusecase.NoActiveSessions{}, nil))}, tokens, allowSessions{}, "test-key")
+	handler, err := newWorkspaceTestRouter(WorkspaceHandlers{NotebookHandler: notebookdelivery.NewHandler(notebookusecase.NewNotebookUsecase(repo, notebookusecase.NoActiveSessions{}, nil))}, tokens, allowSessions{}, "test-key")
 	if err != nil {
 		t.Fatal(err)
 	}

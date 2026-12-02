@@ -54,7 +54,7 @@ func TestLogoutAllUserSessions(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			h, err := NewRouter(Server{UserHandler: userdelivery.NewHandler(users)}, tokens, allowSessions{}, "test-key")
+			h, err := userdelivery.NewIdentityRouter(userdelivery.NewHandler(users), tokens, allowSessions{}, "test-key")
 			if err != nil {
 				t.Fatal(err)
 			}

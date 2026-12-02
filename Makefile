@@ -1,4 +1,4 @@
-.PHONY: doctor check-fast check up health logs down lint lint-fix test build run docker-build generate contract-tools contract-lint contract-check migrate-new migrate-status migrate-down
+.PHONY: doctor check-fast check up health logs down local-smoke lint lint-fix test build run docker-build generate contract-tools contract-lint contract-check
 
 BIN_DIR := ./bin
 GO ?= go
@@ -17,14 +17,14 @@ lint-fix: $(LINT_BIN)
 test:
 	@bash scripts/test.sh
 
-build:
-	go build -o bin/server ./cmd/main
+build: build-services
 
 doctor:
 	@bash scripts/doctor.sh
 
 check-fast:
 	bash -n scripts/*.sh
+	@for script in scripts/local/*.sh; do sh -n "$$script" || exit; done
 	@files="$$(git ls-files --cached --others --exclude-standard --deduplicate '*.go' | while IFS= read -r file; do if [ -f "$$file" ]; then gofmt -l "$$file"; fi; done)"; \
 	test -z "$$files" || { printf '%s\n' "$$files"; exit 1; }
 	go vet ./...
@@ -36,25 +36,35 @@ check: release-check check-fast
 	$(MAKE) lint
 	$(MAKE) contract-check
 
-up:
-	docker compose up --build --wait --wait-timeout 120
+LOCAL_SERVICES := identity workspace environments onlineconf
+LOCAL_COMPOSE := LOCAL_UID=$$(id -u) LOCAL_GID=$$(id -g) docker compose
+
+up: docker-build
+	$(LOCAL_COMPOSE) up --no-build --wait --wait-timeout 180
 
 health:
-	curl --fail --silent --show-error --max-time 10 http://localhost:$(or $(PORT),8080)/health
+	@for service in $(LOCAL_SERVICES); do \
+		$(LOCAL_COMPOSE) exec -T "$$service" wget -q --spider http://127.0.0.1:9091/readyz || exit; \
+		printf '%s ready\n' "$$service"; \
+	done
+
+local-smoke:
+	python3 scripts/local/smoke.py
 
 logs:
-	docker compose logs --tail=100 api db redis s3
+	$(LOCAL_COMPOSE) logs --tail=100
 
 down:
-	docker compose down
+	$(LOCAL_COMPOSE) stop
+	@sh scripts/local/stop-runtime.sh
+	$(LOCAL_COMPOSE) down
 
-run:
-	docker compose up --build
+run: docker-build
+	$(LOCAL_COMPOSE) up --no-build
 
 docker-build:
-	docker build -f build/main.Dockerfile -t colab-backend:local \
-		--build-arg RUNTIME_PYTHON_IMAGE=cellestial-kernel-python:local \
-		--build-arg RUNTIME_AGENT_VERSION=local .
+	@mkdir -p .local
+	$(LOCAL_COMPOSE) --profile images build
 
 # Исходники генерации Go — spec/openapi.json и spec/onlineconf/openapi.json.
 # Версия Redocly закреплена в spec/package-lock.json.
@@ -91,22 +101,6 @@ contract-check: contract-lint onlineconf-http-check
 onlineconf-http-check: $(REDOCLY)
 	$(REDOCLY) lint spec/onlineconf/openapi.json --config spec/redocly.yaml
 	$(call check-generated-http,internal/app/onlineconf/api,../../../../spec/onlineconf/openapi.json)
-
--include .env
-
-GOOSE := go run github.com/pressly/goose/v3/cmd/goose@v3.28.0
-
-DB_URL := postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:$(or $(POSTGRES_PORT),5432)/$(POSTGRES_DB)?sslmode=disable
-
-migrate-new:
-	@test -n "$(name)" || (echo 'usage: make migrate-new name=create_something' && exit 1)
-	$(GOOSE) -dir migrations create $(name) sql
-
-migrate-status:
-	$(GOOSE) -dir migrations postgres "$(DB_URL)" status
-
-migrate-down:
-	$(GOOSE) -dir migrations postgres "$(DB_URL)" down
 
 # Runtime agent является отдельным Python-проектом, Go-команды не меняются.
 AGENT_PYTHON ?= python3.13
@@ -212,7 +206,7 @@ proto-check:
 .PHONY: build-services services-test services-check migration-test
 build-services:
 	@mkdir -p $(BIN_DIR)
-	@for service in identity workspace environments onlineconf migrate identity-admin; do \
+	@for service in $(LOCAL_SERVICES) migrate identity-admin; do \
 		$(GO) build -o "$(BIN_DIR)/$$service" "./cmd/$$service" || exit; \
 	done
 

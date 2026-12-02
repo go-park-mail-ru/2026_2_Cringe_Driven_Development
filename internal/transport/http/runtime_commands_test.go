@@ -73,7 +73,7 @@ func TestNewRuntimeCommandsRequireAuthAndPreserveWireContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	uc := &commandRuntime{}
-	handler, err := NewRouter(Server{RuntimeHandler: delivery.NewHandler(uc)}, issuer, allowSessions{}, "commands-bff-key")
+	handler, err := newWorkspaceTestRouter(WorkspaceHandlers{RuntimeHandler: delivery.NewHandler(uc)}, issuer, allowSessions{}, "commands-bff-key")
 	if err != nil {
 		t.Fatal(err)
 	}

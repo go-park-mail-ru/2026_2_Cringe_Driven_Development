@@ -13,8 +13,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import service_artifacts as services
-from release import ReleaseError
-from test_artifacts import ReleaseAPI, SHA
+from release import HistoricalRunMissing, ReleaseError
+
+SHA = '1' * 40
 
 TAG = 'release-' + SHA
 REGISTRY = 'ghcr.io/cringe-driven-development-team'
@@ -102,6 +103,36 @@ class Registry(unittest.TestCase):
                             services.registry_digest(KERNEL)
 
 
+class ReleaseAPI:
+    prefix = '/repos/' + services.REPOSITORY
+    def __init__(self):
+        self.release = None
+        self.assets = {}
+        self.posts = []
+        self.immutable = True
+    def get(self, path):
+        if path.startswith('/commits/'): return {'sha': SHA}
+        if not self.release: raise HistoricalRunMissing('missing')
+        return self.release
+    def pages(self, path):
+        return [self.release] if self.release else []
+    def request(self, path, body, method=None):
+        self.posts.append((path, body, method))
+        if path.endswith('/generate-notes'): return {'body': '[PR #107](https://github.com/x/pull/107)'}, None
+        if path.endswith('/releases'):
+            self.release = dict(body, id=1, assets=[])
+        else:
+            self.release.update(body, immutable=self.immutable, published_at='2026-11-12T00:00:00Z', prerelease=False)
+        return self.release, None
+    def gh(self, *args):
+        if args[:2] == ('release', 'upload'):
+            path = Path(args[3]); self.assets[path.name] = path.read_bytes()
+            self.release['assets'].append({'name': path.name})
+        elif args[:2] == ('release', 'download'):
+            name = args[4]; root = Path(args[6]); (root / name).write_bytes(self.assets[name])
+        else: raise AssertionError(args)
+
+
 class Publication(unittest.TestCase):
     def setUp(self):
         self.api = ReleaseAPI()
@@ -182,8 +213,7 @@ class Workflow(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         ci = (root / '.github/workflows/ci.yml').read_text()
         publish = ci.split('\n  publish-services:\n', 1)[1].split('\n  course-sync:', 1)[0]
-        self.assertIn('needs: [docker, service-checks, kernel-images]', publish)
-        self.assertIn("needs.docker.outputs.source_kind == 'services'", publish)
+        self.assertIn('needs: [lint, test, contract, service-checks, kernel-images]', publish)
         self.assertIn('python3 scripts/release/service_artifacts.py', publish)
         checks = (root / '.github/workflows/service-checks.yml').read_text()
         self.assertIn('  workflow_call:', checks)

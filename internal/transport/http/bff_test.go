@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	notebookdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/delivery/http"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/observability"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/api"
 	usersecurity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/security"
@@ -26,7 +25,7 @@ func bffRouter(t *testing.T, key string) (http.Handler, *bffUsers, string) {
 		t.Fatal(err)
 	}
 	users := &bffUsers{session: usecase.Session{SessionClaims: testClaims(1), AccessToken: access, AccessExpiresAt: expires, RefreshToken: "private-refresh-token", ExpiresAt: time.Now().Add(time.Hour)}}
-	router, err := NewRouter(Server{UserHandler: userdelivery.NewHandler(users), NotebookHandler: notebookdelivery.NewHandler(bffNotebooks{})}, issuer, allowSessions{}, key)
+	router, err := userdelivery.NewIdentityRouter(userdelivery.NewHandler(users), issuer, allowSessions{}, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,9 +48,8 @@ func TestBFFRouterS2SPriorityAndRequestID(t *testing.T) {
 		{"bearer missing", "GET", "/api/v1/users/me", "", "current-private-key", "", 401},
 		{"bearer invalid", "GET", "/api/v1/users/me", "", "current-private-key", "Bearer invalid", 401},
 		{"malformed json", "POST", "/api/v1/auth/refresh", `{`, "current-private-key", "", 400},
-		{"health exempt", "GET", "/health", "", "", "", 200},
 		{"unknown", "GET", "/api/v1/missing", "", "current-private-key", "", 404},
-		{"wrong method", "POST", "/health", "", "", "", 405},
+		{"wrong method", "PUT", "/api/v1/users/me", "", "current-private-key", "", 405},
 		{"no cors bypass", "OPTIONS", "/api/v1/users/me", "", "", "", 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -141,7 +139,7 @@ func TestBFFSessionLifecycleAndLogs(t *testing.T) {
 
 func TestRouterRejectsEmptyBFFKey(t *testing.T) {
 	for _, key := range []string{"", " \t"} {
-		if _, err := NewRouter(Server{}, nil, allowSessions{}, key); err == nil {
+		if _, err := userdelivery.NewIdentityRouter(nil, nil, allowSessions{}, key); err == nil {
 			t.Fatal("empty key accepted")
 		}
 	}

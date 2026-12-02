@@ -21,7 +21,7 @@ func TestCellCommentsMigration(t *testing.T) {
 	if err = pool.QueryRow(ctx, `SELECT count(*) FROM workspace.cell_comments`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("empty table: %d %v", count, err)
 	}
-	sql, err := os.ReadFile("../../../../migrations/20261122120000_add_cell_comments.sql")
+	sql, err := os.ReadFile("../../../testutil/monolithdb/20261122120000_add_cell_comments.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

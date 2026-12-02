@@ -35,7 +35,7 @@ func TestRuntimeExecutionEscapedID(t *testing.T) {
 		t.Fatal(err)
 	}
 	uc := &pathRuntime{}
-	handler, err := NewRouter(Server{RuntimeHandler: delivery.NewHandler(uc)}, issuer, allowSessions{}, "path-bff-key")
+	handler, err := newWorkspaceTestRouter(WorkspaceHandlers{RuntimeHandler: delivery.NewHandler(uc)}, issuer, allowSessions{}, "path-bff-key")
 	if err != nil {
 		t.Fatal(err)
 	}

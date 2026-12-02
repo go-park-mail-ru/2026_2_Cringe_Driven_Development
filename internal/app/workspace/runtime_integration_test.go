@@ -1,4 +1,4 @@
-package app
+package workspace
 
 import (
 	"context"
@@ -14,27 +14,37 @@ import (
 	"testing"
 	"time"
 
+	environmentv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/environments/v1"
+	identityv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/identity/v1"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/config"
 	notebookcursor "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/cursor"
+	notebookidentity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/identityrpc"
 	nbpg "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/postgres"
 	nbhttp "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/delivery/http"
 	nbuc "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	runtime "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime"
-	env "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/adapters/environment"
+	runtimepg "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/adapters/postgres"
+	runtimegrpc "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/delivery/grpc"
+	runtimeuc "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/usecase"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/adapters/environmentsrpc"
+	sessionidentity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/adapters/identityrpc"
 	storepg "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/adapters/postgres"
 	delivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/delivery/http"
 	D "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 	UC "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/usecase"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/grpctest"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/pgtest"
 	transport "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/api"
 	userpg "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/postgres"
 	userredis "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/redis"
 	security "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/adapters/security"
+	usergrpc "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/delivery/grpc"
 	userhttp "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/delivery/http"
 	useruc "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/usecase"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
+	"google.golang.org/grpc"
 )
 
 // TestRuntimeFullHTTPFlowWithFakeEnvironment проверяет полный HTTP-путь с настоящими хранилищами; окружение
@@ -61,8 +71,9 @@ func TestRuntimeFullHTTPFlowWithFakeEnvironment(t *testing.T) {
 	userRepo := userpg.NewUserRepository(pool)
 	users := useruc.NewUserUsecase(userRepo, sessions, issuer, security.PasswordHasher{}, security.RefreshTokens{}, time.Hour)
 	store := storepg.New(pool)
-	notebooks := nbuc.NewNotebookUsecase(nbpg.NewNotebookRepository(pool), store, notebookcursor.New([]byte("list-test-key")),
-		nbuc.WithUsers(notebookUsers{directory: useruc.NewDirectory(userRepo)}))
+	server := grpc.NewServer()
+	identityv1.RegisterSessionServer(server, usergrpc.NewSessionServer(useruc.NewSessionValidator(issuer, sessions)))
+	identityv1.RegisterUsersServer(server, usergrpc.NewUsersServer(useruc.NewDirectory(userRepo), ""))
 	module, err := runtime.Build(ctx, config.RuntimeConfig{Provider: "fake", SecretsKey: make([]byte, 32), MaxActive: 5, MaxConcurrentOps: 2, StartupTimeout: time.Minute, WorkDir: t.TempDir()}, pool)
 	if err != nil {
 		t.Fatal(err)
@@ -81,8 +92,19 @@ func TestRuntimeFullHTTPFlowWithFakeEnvironment(t *testing.T) {
 		t.Cleanup(renameAgent.finish)
 	}
 	service := UC.NewService(store, nil, sessionAgent)
-	worker := UC.NewWorker(store, env.New(module.Environments), sessionAgent, nil)
-	handler, err := transport.NewRouter(transport.Server{UserHandler: userhttp.NewHandler(users), NotebookHandler: nbhttp.NewHandler(notebooks), RuntimeHandler: delivery.NewHandler(service)}, issuer, sessions, "test-bff-key")
+	settings := runtimeuc.Settings{MaxActive: 5, AgentVersion: "test", Profiles: map[string]bool{"default": true}}
+	control := runtimeuc.NewIntentService(runtimepg.NewRepository(pool), module.Environments, settings)
+	environmentv1.RegisterControlServer(server, runtimegrpc.NewControl(control))
+	conn := grpctest.Connect(t, server)
+	directory := notebookidentity.NewUsers(identityv1.NewUsersClient(conn))
+	notebooks := nbuc.NewNotebookUsecase(nbpg.NewNotebookRepository(pool), store, notebookcursor.New([]byte("list-test-key")), nbuc.WithUsers(directory))
+	worker := UC.NewWorker(store, environmentsrpc.NewControl(environmentv1.NewControlClient(conn)), sessionAgent, nil)
+	verifier := sessionidentity.NewSession(identityv1.NewSessionClient(conn))
+	handler, err := transport.NewWorkspaceRouter(transport.WorkspaceHandlers{NotebookHandler: nbhttp.NewHandler(notebooks), RuntimeHandler: delivery.NewHandler(service)}, verifier, "test-bff-key", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identityRouter, err := userhttp.NewIdentityRouter(userhttp.NewHandler(users), issuer, sessions, "test-bff-key")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +148,11 @@ func TestRuntimeFullHTTPFlowWithFakeEnvironment(t *testing.T) {
 			r.Header.Set("If-Match", `"`+hash[0]+`"`)
 		}
 		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
+		if path == "/auth/logout-all" {
+			identityRouter.ServeHTTP(w, r)
+		} else {
+			handler.ServeHTTP(w, r)
+		}
 		return w
 	}
 	call := func(method, path, body string, want int, hash ...string) *httptest.ResponseRecorder {

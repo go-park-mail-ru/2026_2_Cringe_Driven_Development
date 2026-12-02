@@ -4,12 +4,18 @@ import (
 	"context"
 	"testing"
 
+	environmentv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/environments/v1"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/config"
 	runtime "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime"
-	env "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/adapters/environment"
+	runtimepg "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/adapters/postgres"
+	runtimegrpc "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/delivery/grpc"
+	runtimeuc "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtime/usecase"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/adapters/environmentsrpc"
 	D "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 	UC "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/usecase"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/grpctest"
 	"github.com/google/uuid"
+	"google.golang.org/grpc"
 )
 
 // TestRuntimeHistoryAndStopIntent проверяет историю и завершение сессии с работающим runtime.
@@ -37,7 +43,12 @@ func TestRuntimeHistoryAndStopIntent(t *testing.T) {
 	if err = uc.Stop(ctx, owner, v.ID); err != nil {
 		t.Fatal(err)
 	}
-	worker := UC.NewWorker(s, env.New(module.Environments), module.Agent, nil)
+	settings := runtimeuc.Settings{MaxActive: 3, AgentVersion: "test", Profiles: map[string]bool{"default": true}}
+	control := runtimeuc.NewIntentService(runtimepg.NewRepository(p), module.Environments, settings)
+	server := grpc.NewServer()
+	environmentv1.RegisterControlServer(server, runtimegrpc.NewControl(control))
+	conn := grpctest.Connect(t, server)
+	worker := UC.NewWorker(s, environmentsrpc.NewControl(environmentv1.NewControlClient(conn)), module.Agent, nil)
 	for range 7 {
 		if _, err = p.Exec(ctx, "UPDATE workspace.runtime_sessions SET next_check=now() WHERE id=$1", v.ID); err != nil {
 			t.Fatal(err)

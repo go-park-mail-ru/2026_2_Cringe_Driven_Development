@@ -24,13 +24,12 @@ func TestRouterRequestIDOnEveryResponse(t *testing.T) {
 		name, method, path, key, access, origin string
 		status                                  int
 	}{
-		{name: "health", method: "GET", path: "/health", status: 200},
 		{name: "success", method: "GET", path: BaseURL + "/users/me", access: access, status: 200},
 		{name: "unauthorized", method: "GET", path: BaseURL + "/users/me", status: 401},
 		{name: "s2s", method: "POST", path: BaseURL + "/auth/login", key: "wrong", status: 403},
 		{name: "preflight", method: "OPTIONS", path: BaseURL + "/users/me", origin: "https://cellestial.ru", status: 405},
 		{name: "not found", method: "GET", path: "/missing", status: 404},
-		{name: "method not allowed", method: "POST", path: "/health", status: 405},
+		{name: "method not allowed", method: "PUT", path: BaseURL + "/users/me", status: 405},
 		{name: "invalid parameter", method: "GET", path: BaseURL + "/notebooks/invalid", access: access, status: 400},
 		// Явная паника зависимости должна превратиться в 500 с request ID.
 		{name: "recovered panic", method: "GET", path: BaseURL + "/notebooks", access: access, status: 500},
@@ -90,7 +89,7 @@ func TestRouterLogsTemplateAndEarlyFailure(t *testing.T) {
 		{"s2s", http.MethodPost, BaseURL + "/auth/login", "", "", "unmatched", 403},
 		{"preflight", http.MethodOptions, BaseURL + "/users/me", "", "https://cellestial.ru", "unmatched", 405},
 		{"not_found", http.MethodGet, "/missing/SECRET?token=SECRET", "", "", "unmatched", 404},
-		{"method_not_allowed", http.MethodPost, "/health", "", "", "unmatched", 405},
+		{"method_not_allowed", http.MethodPut, BaseURL + "/users/me", "", "", "unmatched", 405},
 		{"parameterized", http.MethodGet, BaseURL + "/notebooks/invalid", access, "", BaseURL + "/notebooks/{id}", 400},
 		{"panic", http.MethodGet, BaseURL + "/notebooks", access, "", BaseURL + "/notebooks", 500},
 	} {

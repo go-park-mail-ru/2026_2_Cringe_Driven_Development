@@ -28,12 +28,19 @@ class Settings:
     monitor_seconds: float = 2
     python_image: str = "cellestial-kernel-python:local"
     workspace_path: Path | None = None
+    kernel_workspace_volume: str | None = None
+    local_runtime_scope: str | None = None
+    local_runtime_session: str | None = None
 
     def __post_init__(self):
         """Проверьте параметры сети, DNS и ресурсные лимиты."""
         IPv4Address(self.kernel_dns)
         if self.workspace_path is not None and not self.workspace_path.is_absolute():
             raise ValueError("WORKSPACE_PATH must be absolute")
+        if self.kernel_workspace_volume and self.workspace_path is None:
+            raise ValueError("KERNEL_WORKSPACE_VOLUME requires WORKSPACE_PATH")
+        if bool(self.local_runtime_scope) != bool(self.local_runtime_session):
+            raise ValueError("Local runtime scope and session must be set together")
         for name in (
             "max_output_bytes",
             "idle_seconds",
@@ -58,4 +65,7 @@ class Settings:
             idle_seconds=float(os.environ.get("IDLE_TIMEOUT_SECONDS", "900")),
             python_image=os.environ.get("PYTHON_IMAGE", "cellestial-kernel-python:local"),
             workspace_path=Path(workspace_path) if workspace_path else None,
+            kernel_workspace_volume=os.environ.get("KERNEL_WORKSPACE_VOLUME") or None,
+            local_runtime_scope=os.environ.get("LOCAL_RUNTIME_SCOPE") or None,
+            local_runtime_session=os.environ.get("LOCAL_RUNTIME_SESSION") or None,
         )
