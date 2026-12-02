@@ -67,7 +67,10 @@ Ignore-файл Redocly не используется.
 Точный список находится в `cfg.yaml`; новую операцию добавляй туда вместе с реализацией.
 
 При изменении HTTP API OnlineConf правь [сервисную спецификацию](../spec/onlineconf/openapi.json)
-и запускай `make generate`. Генератор выбирает операции по
+и запускай `make onlineconf-http`. Модели также обновляются через `make generate`
+и `make contract-generate-services`. Цели `make contract-check` и
+`make contract-check-services` проверяют спецификацию Redocly и сверяют модели
+с повторной генерацией. Генератор выбирает операции по
 `include-operation-ids` в [конфиге OnlineConf](../internal/app/onlineconf/api/cfg.yaml)
 и обновляет `internal/app/onlineconf/api/api.gen.go`.
 

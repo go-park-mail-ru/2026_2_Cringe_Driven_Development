@@ -27,6 +27,7 @@ import (
 
 	agentv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/agent/v1"
 	identityv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/identity/v1"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/migration"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/pgtest"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -66,6 +67,9 @@ func TestMicroservicesProcesses(t *testing.T) {
 	if _, err := db.Exec(ctx, "SELECT setval('identity.users_id_seq',$1,false)", time.Now().UnixMicro()); err != nil {
 		t.Fatal(err)
 	}
+	if err := migration.Up(ctx, db, migration.OnlineConf); err != nil {
+		t.Fatal(err)
+	}
 	pki := newPKI(t)
 	idHTTP, idRPC, idAdmin := loopback(t), loopback(t), loopback(t)
 	wsHTTP, wsRPC, wsAdmin := loopback(t), loopback(t), loopback(t)
@@ -103,7 +107,15 @@ func TestMicroservicesProcesses(t *testing.T) {
 	ws["WORKERS_PAUSED"] = "true"
 	workspaceBin := filepath.Join(binaries, "workspace")
 	workspace := startProcess(t, exec.Command(workspaceBin), ws)
-	for addr, proc := range map[string]*runningService{idAdmin: identity, wsAdmin: workspace, envAdmin: environments} {
+	onlineconfHTTP, onlineconfAdmin := loopback(t), loopback(t)
+	onlineconfEnv := processTLS(t, pki, "onlineconf.internal.cellestial.ru")
+	onlineconfEnv["DATABASE_URL"] = appDatabase(t, db, "onlineconf")
+	onlineconfEnv["HTTP_ADDR"], onlineconfEnv["ADMIN_ADDR"] = onlineconfHTTP, onlineconfAdmin
+	onlineconfEnv["IDENTITY_GRPC_ADDR"] = idRPC
+	onlineconfEnv["REDIS_HOST"], onlineconfEnv["REDIS_PORT"], onlineconfEnv["REDIS_DB"] = redisHost, redisPort, "12"
+	onlineconfEnv["BFF_API_KEY"] = testBFFKey
+	onlineconf := startProcess(t, exec.Command(filepath.Join(binaries, "onlineconf")), onlineconfEnv)
+	for addr, proc := range map[string]*runningService{idAdmin: identity, wsAdmin: workspace, envAdmin: environments, onlineconfAdmin: onlineconf} {
 		waitReady(ctx, t, addr, proc)
 	}
 
@@ -141,6 +153,20 @@ func TestMicroservicesProcesses(t *testing.T) {
 	if err = json.Unmarshal(body, &profile); err != nil || profile.ID <= 0 {
 		t.Fatal("missing user ID")
 	}
+	onlineconfClient := testHTTP(pki, pki.certificate(t, "bff.internal.cellestial.ru", x509.ExtKeyUsageClientAuth), "onlineconf")
+	t.Cleanup(onlineconfClient.CloseIdleConnections)
+	keysURL := "https://" + onlineconfHTTP + "/admin/keys"
+	body = processRequestURL(ctx, t, onlineconfClient, "GET", keysURL, testBFFKey, bearer, "", http.StatusForbidden)
+	var deniedAccess struct {
+		Code string `json:"code"`
+	}
+	if err = json.Unmarshal(body, &deniedAccess); err != nil || deniedAccess.Code != "forbidden" {
+		t.Fatalf("ожидался отказ из-за отсутствия роли OnlineConf: %s", body)
+	}
+	if _, err = db.Exec(ctx, "INSERT INTO identity.onlineconf_admins (user_id) VALUES ($1)", profile.ID); err != nil {
+		t.Fatal(err)
+	}
+	processRequestURL(ctx, t, onlineconfClient, "GET", keysURL, testBFFKey, bearer, "", http.StatusOK)
 	var notebook struct{ ID int64 }
 	body = processRequest(ctx, t, workspaceHTTP, wsHTTP, "POST", "/notebooks", testBFFKey, bearer, `{"name":"Проверка"}`, 201)
 	if err = json.Unmarshal(body, &notebook); err != nil || notebook.ID <= 0 {
@@ -573,7 +599,13 @@ func testHTTP(pki *testPKI, pair tls.Certificate, server string) *http.Client {
 
 func processRequest(ctx context.Context, t *testing.T, httpClient *http.Client, addr, method, path, key, token, body string, want int, extraHeaders ...map[string]string) []byte {
 	t.Helper()
-	req, err := http.NewRequestWithContext(ctx, method, "https://"+addr+"/api/v1"+path, strings.NewReader(body))
+	return processRequestURL(ctx, t, httpClient, method, "https://"+addr+"/api/v1"+path, key, token, body, want, extraHeaders...)
+}
+
+// processRequestURL проверяет статус запроса к полному URL и возвращает тело ответа.
+func processRequestURL(ctx context.Context, t *testing.T, httpClient *http.Client, method, endpoint, key, token, body string, want int, extraHeaders ...map[string]string) []byte {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -599,7 +631,7 @@ func processRequest(ctx context.Context, t *testing.T, httpClient *http.Client, 
 	defer res.Body.Close()
 	data, err := io.ReadAll(res.Body)
 	if err != nil || res.StatusCode != want || res.Header.Get("X-Request-ID") != req.Header.Get("X-Request-ID") {
-		t.Fatalf("%s %s status=%d want=%d error=%v body=%s", method, path, res.StatusCode, want, err, string(data))
+		t.Fatalf("%s %s status=%d want=%d error=%v body=%s", method, endpoint, res.StatusCode, want, err, string(data))
 	}
 	return data
 }
