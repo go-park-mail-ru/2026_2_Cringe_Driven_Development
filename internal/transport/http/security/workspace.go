@@ -13,7 +13,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/principal"
 )
 
-// AuthenticateWorkspace проверяет Bearer в Identity после S2S.
+// AuthenticateWorkspace проверяет Bearer после S2S.
 func AuthenticateWorkspace(verifier authn.SessionVerifier) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

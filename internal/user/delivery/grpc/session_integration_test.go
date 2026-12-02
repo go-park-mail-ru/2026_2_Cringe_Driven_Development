@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
@@ -260,7 +261,8 @@ func TestRunSessionRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	values := map[string]string{"GRPC_ADDR": grpcAddr, "JWT_SECRET": "run-test-only-secret", "TLS_CERT_FILE": files.TLSCertFile, "TLS_KEY_FILE": files.TLSKeyFile, "TLS_CA_FILE": files.TLSCAFile, "REDIS_HOST": host, "REDIS_PORT": port, "REDIS_DB": "1"}
+	privateKey, publicKey := testAccessKeyFiles(t)
+	values := map[string]string{"GRPC_ADDR": grpcAddr, "ACCESS_TOKEN_PUBLIC_KEY_FILE": publicKey, "TLS_CERT_FILE": files.TLSCertFile, "TLS_KEY_FILE": files.TLSKeyFile, "TLS_CA_FILE": files.TLSCAFile, "REDIS_HOST": host, "REDIS_PORT": port, "REDIS_DB": "1"}
 	cfg, err := identity.LoadSessionConfig(func(name string) (string, bool) { v, ok := values[name]; return v, ok })
 	if err != nil {
 		t.Fatal(err)
@@ -279,7 +281,10 @@ func TestRunSessionRPC(t *testing.T) {
 	defer func() {
 		_ = redis.Del(context.Background(), "user_session_version:"+sid, "auth_session:"+sid, "refresh_session:"+sid).Err()
 	}()
-	issuer := security.NewAccessToken([]byte(values["JWT_SECRET"]), time.Minute)
+	issuer, err := security.LoadAccessTokenIssuer(privateKey, publicKey, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
 	claims := usecase.SessionClaims{UserID: userID, SessionID: sid, Version: version}
 	token, expiry, err := issuer.IssueAccess(claims)
 	if err != nil {
@@ -430,4 +435,32 @@ func TestIdentitySessionMTLS(t *testing.T) {
 	if strings.Contains(text, token) || strings.Contains(text, "invalid-private-token") {
 		t.Fatal("access token leaked into logs")
 	}
+}
+
+// testAccessKeyFiles создаёт отдельную пару ключей для тестов микросервисов.
+func testAccessKeyFiles(t *testing.T) (string, string) {
+	t.Helper()
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateDER, err := x509.MarshalPKCS8PrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicDER, err := x509.MarshalPKIXPublicKey(public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	privateFile, publicFile := filepath.Join(dir, "access-private.pem"), filepath.Join(dir, "access-public.pem")
+	for path, block := range map[string]*pem.Block{
+		privateFile: {Type: "PRIVATE KEY", Bytes: privateDER},
+		publicFile:  {Type: "PUBLIC KEY", Bytes: publicDER},
+	} {
+		if err := os.WriteFile(path, pem.EncodeToMemory(block), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return privateFile, publicFile
 }

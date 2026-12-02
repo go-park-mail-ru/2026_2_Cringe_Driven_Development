@@ -15,8 +15,9 @@ var ErrInvalidToken = errors.New("invalid access token")
 
 // AccessToken выпускает и проверяет JWT для учётных данных сессии.
 type AccessToken struct {
-	secret []byte
-	ttl    time.Duration
+	method             jwt.SigningMethod
+	signKey, verifyKey any
+	ttl                time.Duration
 }
 
 // accessClaims описывает зарегистрированные поля JWT и ссылку на сессию.
@@ -28,7 +29,7 @@ type accessClaims struct {
 
 // NewAccessToken связывает секрет подписи JWT и срок жизни access-токена.
 func NewAccessToken(secret []byte, ttl time.Duration) *AccessToken {
-	return &AccessToken{secret: secret, ttl: ttl}
+	return &AccessToken{method: jwt.SigningMethodHS256, signKey: secret, verifyKey: secret, ttl: ttl}
 }
 
 // Issue выпускает JWT для указанного пользователя.
@@ -43,7 +44,7 @@ func (t *AccessToken) IssueAccess(c usecase.SessionClaims) (string, time.Time, e
 		return "", time.Time{}, ErrInvalidToken
 	}
 	claims := accessClaims{RegisteredClaims: jwt.RegisteredClaims{Subject: strconv.FormatInt(c.UserID, 10), ExpiresAt: jwt.NewNumericDate(time.Now().Add(t.ttl))}, SessionID: c.SessionID, Version: strconv.FormatUint(uint64(c.Version), 10)}
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
+	token, err := jwt.NewWithClaims(t.method, claims).SignedString(t.signKey)
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("sign access token: %w", err)
 	}
@@ -59,7 +60,7 @@ func (t *AccessToken) Parse(token string) (usecase.SessionClaims, error) {
 // ParseAccess дополнительно возвращает срок токена для межсервисной проверки сессии.
 func (t *AccessToken) ParseAccess(token string) (usecase.ValidatedSession, error) {
 	var c accessClaims
-	_, err := jwt.ParseWithClaims(token, &c, func(*jwt.Token) (any, error) { return t.secret, nil }, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
+	_, err := jwt.ParseWithClaims(token, &c, func(*jwt.Token) (any, error) { return t.verifyKey, nil }, jwt.WithValidMethods([]string{t.method.Alg()}), jwt.WithExpirationRequired())
 	if err != nil {
 		return usecase.ValidatedSession{}, fmt.Errorf("%w: %w", ErrInvalidToken, err)
 	}
