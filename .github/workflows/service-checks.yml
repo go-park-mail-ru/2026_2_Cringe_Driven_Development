@@ -115,7 +115,7 @@ jobs:
       - name: Configure local stack
         run: |
           {
-            for key in BFF_API_KEY JWT_SECRET WORKSPACE_CURSOR_KEY ONLINECONF_WORKSPACE_KEY; do
+            for key in BFF_API_KEY WORKSPACE_CURSOR_KEY ONLINECONF_WORKSPACE_KEY; do
               printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
             done
             for key in TOTP_ENCRYPTION_KEY RUNTIME_SECRETS_KEY; do

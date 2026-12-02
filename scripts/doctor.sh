@@ -47,14 +47,6 @@ if command -v docker >/dev/null 2>&1; then
         ok 'Docker Compose v2'
         if docker compose config --quiet >/dev/null 2>&1; then
             ok 'Compose configuration'
-            config_env=$(docker compose config --environment 2>/dev/null) || config_env=''
-            jwt=$(printf '%s\n' "$config_env" | awk '/^JWT_SECRET=/{sub(/^[^=]*=/,""); print}')
-            bff_key=$(printf '%s\n' "$config_env" | awk '/^BFF_API_KEY=/{sub(/^[^=]*=/,""); print}')
-            for secret in JWT_SECRET BFF_API_KEY; do
-                if [ "$secret" = JWT_SECRET ]; then value=$jwt; else value=$bff_key; fi
-                if [[ "$value" =~ [^[:space:]] ]]; then ok "$secret задан"; else fail "$secret пуст — скопируйте .env.example в .env и задайте отдельный случайный секрет (docs/local-development.md)"; fi
-            done
-            unset config_env jwt bff_key value
         else fail 'Compose configuration — проверьте .env и выполните docker compose config --quiet'; fi
     else fail 'установите Docker Compose v2 с поддержкой up --wait'; fi
 fi

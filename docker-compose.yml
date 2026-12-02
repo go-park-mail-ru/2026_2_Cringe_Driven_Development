@@ -113,7 +113,8 @@ services:
       <<: [*tls, *s3]
       DATABASE_URL: postgres://identity_app:app-local@db/cellestial?sslmode=disable
       BFF_API_KEY: ${BFF_API_KEY:?set BFF_API_KEY in .env}
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ACCESS_TOKEN_PRIVATE_KEY_FILE: /tls/access.key
+      ACCESS_TOKEN_PUBLIC_KEY_FILE: /tls/access.pub
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?set TOTP_ENCRYPTION_KEY in .env}
       S3_AVATARS_BUCKET: cellestial-avatars-local
       S3_AVATARS_PUBLIC_URL: http://localhost:${S3_PORT:-8333}/cellestial-avatars-local
@@ -139,6 +140,7 @@ services:
       <<: *tls
       DATABASE_URL: postgres://workspace_app:app-local@db/cellestial?sslmode=disable
       BFF_API_KEY: ${BFF_API_KEY:?set BFF_API_KEY in .env}
+      ACCESS_TOKEN_PUBLIC_KEY_FILE: /tls/access.pub
       WORKSPACE_CURSOR_KEY: ${WORKSPACE_CURSOR_KEY:?set WORKSPACE_CURSOR_KEY in .env}
       IDENTITY_GRPC_ADDR: identity:9090
       ENVIRONMENTS_GRPC_ADDR: environments:9090

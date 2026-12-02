@@ -63,7 +63,7 @@ request_id остаётся отдельным ключом идемпотент
 ## Конфигурация и миграции
 
 Процесс читает окружение, не загружает `.env` автоматически. Обязательные настройки:
-`DATABASE_URL`, `JWT_SECRET`, `BFF_API_KEY`, `TOTP_ENCRYPTION_KEY` (base64, 32 bytes),
+`DATABASE_URL`, `ACCESS_TOKEN_PRIVATE_KEY_FILE`, `ACCESS_TOKEN_PUBLIC_KEY_FILE`, `BFF_API_KEY`, `TOTP_ENCRYPTION_KEY` (base64, 32 bytes),
 `TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_CA_FILE`, `S3_AVATARS_BUCKET`,
 `S3_AVATARS_PUBLIC_URL`. AWS SDK читает `AWS_REGION`, credentials и при необходимости
 `AWS_ENDPOINT_URL_S3` из штатного окружения. S3 bucket должен быть подготовлен заранее.
@@ -73,12 +73,14 @@ request_id остаётся отдельным ключом идемпотент
 | HTTP_ADDR / GRPC_ADDR / ADMIN_ADDR | :8080 / :9090 / :9091 |
 | REDIS_HOST / REDIS_PORT / REDIS_DB | redis / 6379 / 0 |
 | REDIS_OPERATION_TIMEOUT | 1s |
-| ACCESS_TOKEN_TTL / REFRESH_TOKEN_TTL | 15m / 720h |
+| ACCESS_TOKEN_TTL / REFRESH_TOKEN_TTL | 5m / 720h |
 | HTTP_TIMEOUT / SHUTDOWN_TIMEOUT | 15s / 30s |
 | VERSION / LOG_LEVEL | local / info |
 
-`REDIS_PASSWORD` необязателен. JWT, Redis DB/namespace и TOTP key при переносе
-сохраняются, чтобы не инвалидировать действующие сессии и 2FA.
+`REDIS_PASSWORD` необязателен. Identity подписывает JWT алгоритмом EdDSA.
+Приватный ключ Ed25519 загружается из PKCS#8 PEM, публичный из
+SubjectPublicKeyInfo PEM. Состояние refresh-сессий в Redis и TOTP key сохраняются
+при смене подписи.
 
 `go run ./cmd/identity-migrate` применяет baseline отдельной ролью владельца через
 свой `DATABASE_URL`. Он создаёт `identity` и свою `identity.goose_db_version`.

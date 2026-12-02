@@ -7,7 +7,7 @@
 ## API
 
 Маршруты и схемы см. в [HTTP-контракте](../spec/openapi.json). BFF передаёт
-`X-BFF-Key` и Bearer JWT. Go проверяет сессию авторизации в Redis. Токен и URL
+`X-BFF-Key` и Bearer JWT. Workspace проверяет access JWT локально. Монолитное API проверяет состояние сессии в Redis. Токен и URL
 агента, приватный IP и облачные идентификаторы остаются внутри backend.
 
 Start принимает `request_id` и язык. Повтор того же запроса возвращает ту же

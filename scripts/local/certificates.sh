@@ -1,15 +1,36 @@
 #!/bin/sh
-# Выпускает CA и сертификаты для локального стенда в отдельном каталоге каждого сервиса.
+# Выпускает CA и сертификаты и ключи JWT для локального стенда в отдельном каталоге каждого сервиса.
 set -eu
 umask 077
 
 root=/output
-if [ -f "$root/tls/.ready" ]; then
-    chmod 755 "$root/tls" "$root/tls/"*/
-    exit 0
-fi
+# Добавляет ключи и в уже подготовленный каталог сертификатов.
+ensure_access_keys() {
+    identity="$root/tls/identity"
+    workspace="$root/tls/workspace"
+    if [ -s "$identity/access.key" ] && [ -s "$identity/access.pub" ] && [ -s "$workspace/access.pub" ]; then
+        return 0
+    fi
+    if [ ! -s "$identity/access.key" ]; then
+        openssl genpkey -algorithm Ed25519 -out "$stage/access.key"
+        chown 10001:10001 "$stage/access.key"
+        rm -f "$identity/access.pub" "$workspace/access.pub"
+        mv "$stage/access.key" "$identity/access.key"
+    fi
+    openssl pkey -in "$identity/access.key" -pubout -out "$stage/access.pub"
+    chown 10001:10001 "$stage/access.pub"
+    cp -p "$stage/access.pub" "$stage/workspace.pub"
+    mv "$stage/workspace.pub" "$workspace/access.pub"
+    mv "$stage/access.pub" "$identity/access.pub"
+}
 stage=$(mktemp -d "$root/.tls.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
+
+if [ -f "$root/tls/.ready" ]; then
+    chmod 755 "$root/tls" "$root/tls/"*/
+    ensure_access_keys
+    exit 0
+fi
 
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc \
     -days 3650 -subj '/CN=Cellestial Local CA' \
@@ -45,4 +66,5 @@ for service in identity workspace environments onlineconf bff; do
     chmod 755 "$root/tls/$service"
     cp -p "$stage/$service/"* "$root/tls/$service/"
 done
+ensure_access_keys
 touch "$root/tls/.ready"

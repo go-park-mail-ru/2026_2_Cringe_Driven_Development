@@ -25,7 +25,6 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/observability"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/productconfig"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/adapters/environmentsrpc"
-	sessionidentity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/adapters/identityrpc"
 	sessionpostgres "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/adapters/postgres"
 	sessiongrpc "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/delivery/grpc"
 	sessiondelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/delivery/http"
@@ -46,6 +45,10 @@ const serviceName = "workspace"
 
 // Run открывает HTTP, gRPC health и admin Workspace. Миграции выполняются владельцем отдельно.
 func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
+	verify, err := loadAccessVerifier(c.AccessPublicKeyFile)
+	if err != nil {
+		return err
+	}
 	pg, err := pgxpool.ParseConfig(c.DatabaseURL)
 	if err != nil {
 		return errors.New("invalid Workspace database configuration")
@@ -91,7 +94,6 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	control := environmentsrpc.NewControl(environmentsv1.NewControlClient(environments))
 	agent := environmentsrpc.NewAgent(environmentsv1.NewSessionAgentClient(environments))
 	users := notebookidentity.NewUsers(identityv1.NewUsersClient(identity))
-	verify := sessionidentity.NewSession(identityv1.NewSessionClient(identity))
 	// OnlineConf принимает Workspace по mTLS с сертификатом этого сервиса.
 	onlineConfTLS, err := mtls.ClientConfig(c.TLS, "onlineconf.internal.cellestial.ru")
 	if err != nil {
@@ -174,7 +176,7 @@ func client(c Config, address, service string, timeout time.Duration, logger *sl
 	methods := map[string]rpc.MethodPolicy{healthv1.Health_Check_FullMethodName: {Retry: true}}
 	switch service {
 	case "identity":
-		for _, method := range []string{identityv1.Session_ValidateSession_FullMethodName, identityv1.Users_BatchGetUsers_FullMethodName, identityv1.Users_BatchResolveUsers_FullMethodName} {
+		for _, method := range []string{identityv1.Users_BatchGetUsers_FullMethodName, identityv1.Users_BatchResolveUsers_FullMethodName} {
 			methods[method] = rpc.MethodPolicy{Retry: true}
 		}
 	case "environments":

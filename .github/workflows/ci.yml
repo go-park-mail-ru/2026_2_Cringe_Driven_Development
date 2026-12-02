@@ -107,7 +107,6 @@ jobs:
           S3_PRIVATE_FILES_BUCKET: cellestial-private-files-local
           S3_PRIVATE_FILES_SMOKE: '1'
           BFF_API_KEY: private-files-test
-          JWT_SECRET: private-files-test
           WORKSPACE_CURSOR_KEY: private-files-test
           ONLINECONF_WORKSPACE_KEY: private-files-test
           TOTP_ENCRYPTION_KEY: private-files-test

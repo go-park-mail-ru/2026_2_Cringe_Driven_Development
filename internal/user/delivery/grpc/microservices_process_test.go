@@ -86,7 +86,11 @@ func TestMicroservicesProcesses(t *testing.T) {
 	identityEnv["WORKSPACE_GRPC_ADDR"] = wsRPC
 	identityEnv["REDIS_HOST"], identityEnv["REDIS_PORT"], identityEnv["REDIS_DB"] = redisHost, redisPort, "11"
 	identityEnv["BFF_API_KEY"] = testBFFKey
-	identityEnv["JWT_SECRET"] = "full-chain-jwt-secret"
+	if largeUpload {
+		identityEnv["ACCESS_TOKEN_TTL"] = "15m"
+	}
+	privateKey, publicKey := testAccessKeyFiles(t)
+	identityEnv["ACCESS_TOKEN_PRIVATE_KEY_FILE"], identityEnv["ACCESS_TOKEN_PUBLIC_KEY_FILE"] = privateKey, publicKey
 	identityEnv["TOTP_ENCRYPTION_KEY"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	identityEnv["AWS_REGION"], identityEnv["AWS_ACCESS_KEY_ID"], identityEnv["AWS_SECRET_ACCESS_KEY"] = "us-east-1", "test", "test"
 	identityEnv["AWS_EC2_METADATA_DISABLED"] = "true"
@@ -99,6 +103,7 @@ func TestMicroservicesProcesses(t *testing.T) {
 	env["RUNTIME_SECRETS_KEY"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	environments := startProcess(t, exec.Command(filepath.Join(binaries, "environments")), env)
 	ws := processTLS(t, pki, "workspace.internal.cellestial.ru")
+	ws["ACCESS_TOKEN_PUBLIC_KEY_FILE"] = publicKey
 	ws["DATABASE_URL"] = appDatabase(t, db, "workspace")
 	ws["HTTP_ADDR"], ws["GRPC_ADDR"], ws["ADMIN_ADDR"] = wsHTTP, wsRPC, wsAdmin
 	ws["IDENTITY_GRPC_ADDR"], ws["ENVIRONMENTS_GRPC_ADDR"] = idRPC, envRPC
@@ -312,13 +317,41 @@ func TestMicroservicesProcesses(t *testing.T) {
 	}
 	checkProcessMetrics(ctx, t, envAdmin, "environments_provisioning_pending")
 	checkProcessMetrics(ctx, t, idAdmin, "identity_build_info")
+	loginBody := fmt.Sprintf(`{"login":%q,"password":"long-test-password"}`, login)
+	loginSession := func() (string, string) {
+		t.Helper()
+		var result struct {
+			Tokens struct {
+				Access  string `json:"access_token"`
+				Refresh string `json:"refresh_token"`
+			} `json:"tokens"`
+		}
+		raw := processRequest(ctx, t, identityHTTP, idHTTP, "POST", "/auth/login", testBFFKey, "", loginBody, 200)
+		if err := json.Unmarshal(raw, &result); err != nil || result.Tokens.Access == "" || result.Tokens.Refresh == "" {
+			t.Fatal("missing login token pair")
+		}
+		return result.Tokens.Access, fmt.Sprintf(`{"refresh_token":%q}`, result.Tokens.Refresh)
+	}
+	singleAccess, singleRefresh := loginSession()
+	processRequest(ctx, t, identityHTTP, idHTTP, "POST", "/auth/logout", testBFFKey, singleAccess, singleRefresh, 204)
+	processRequest(ctx, t, identityHTTP, idHTTP, "POST", "/auth/refresh", testBFFKey, "", singleRefresh, 401)
+	processRequest(ctx, t, workspaceHTTP, wsHTTP, "GET", "/runtime-sessions/active", testBFFKey, singleAccess, "", 200)
+	allAccess, allRefresh := loginSession()
+	processRequest(ctx, t, identityHTTP, idHTTP, "POST", "/auth/logout-all", testBFFKey, allAccess, "", 204)
+	processRequest(ctx, t, identityHTTP, idHTTP, "POST", "/auth/refresh", testBFFKey, "", allRefresh, 401)
+	processRequest(ctx, t, workspaceHTTP, wsHTTP, "GET", "/runtime-sessions/active", testBFFKey, allAccess, "", 200)
+
+	bearer, _ = loginSession()
 	deleteAccount(ctx, t, pki, idRPC, profile.ID)
-	processRequest(ctx, t, workspaceHTTP, wsHTTP, "GET", book, testBFFKey, bearer, "", 401)
+	processRequest(ctx, t, identityHTTP, idHTTP, "GET", "/users/me", testBFFKey, bearer, "", 401)
+	processRequest(ctx, t, workspaceHTTP, wsHTTP, "GET", "/runtime-sessions/active", testBFFKey, bearer, "", 200)
 	agent.stop(t)
 	if checkMonitoringAfterStop != nil {
 		checkMonitoringAfterStop()
 	}
-	for _, proc := range []*runningService{workspace, identity, environments} {
+	identity.stop(t)
+	processRequest(ctx, t, workspaceHTTP, wsHTTP, "GET", "/runtime-sessions/active", testBFFKey, bearer, "", 200)
+	for _, proc := range []*runningService{workspace, environments} {
 		proc.stop(t)
 	}
 }
@@ -397,7 +430,7 @@ func verifyAgentRetry(ctx context.Context, t *testing.T, client *http.Client, ad
 	defer cancel()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
-	for _, process := range []*runningService{identity, workspace, environments, agent} {
+	for _, process := range []*runningService{workspace, environments, agent} {
 		for {
 			logs := process.logs.String()
 			if strings.Contains(logs, "private-check-error") {
@@ -412,6 +445,9 @@ func verifyAgentRetry(ctx context.Context, t *testing.T, client *http.Client, ad
 			case <-ticker.C:
 			}
 		}
+	}
+	if logs := identity.logs.String(); strings.Contains(logs, retryID) || strings.Contains(logs, errorID) {
+		t.Fatal("Workspace called Identity for file requests")
 	}
 	retried := false
 	for line := range strings.SplitSeq(workspace.logs.String(), "\n") {
