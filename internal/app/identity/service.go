@@ -51,6 +51,10 @@ type Service struct {
 // Build собирает независимый Identity и проверяет совместимость уже применённых миграций.
 // При ошибке освобождает ресурсы; вызывающий обязан вызвать Close после успешного Build.
 func Build(ctx context.Context, c Config, logger *slog.Logger) (result *Service, err error) {
+	tokens, err := security.LoadAccessTokenIssuer(c.AccessPrivateKeyFile, c.AccessPublicKeyFile, c.AccessTTL)
+	if err != nil {
+		return nil, err
+	}
 	s := &Service{cfg: c}
 	defer func() {
 		if err != nil {
@@ -79,7 +83,6 @@ func Build(ctx context.Context, c Config, logger *slog.Logger) (result *Service,
 	repo := userpostgres.NewIdentityUserRepository(s.pool)
 	deletions := userpostgres.NewDeletions(s.pool)
 	store := authredis.NewStore(s.redis, "", c.RedisTimeout)
-	tokens := security.NewAccessToken([]byte(c.JWTSecret), c.AccessTTL)
 	totp, e := security.NewTOTP(c.TOTPEncryptionKey)
 	if e != nil {
 		return nil, errors.New("invalid Identity TOTP configuration")

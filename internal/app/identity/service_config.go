@@ -13,6 +13,7 @@ import (
 // Config содержит только зависимости Identity; DATABASE_URL принадлежит ограниченной app-роли.
 type Config struct {
 	SessionConfig
+	AccessPrivateKeyFile                                string
 	HTTPAddr, AdminAddr, WorkspaceAddr                  string
 	DatabaseURL, BFFAPIKey                              string
 	AvatarsBucket, AvatarsPublicURL                     string
@@ -33,7 +34,10 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		}
 		return fallback
 	}
-	c := Config{SessionConfig: session, HTTPAddr: get("HTTP_ADDR", ":8080"), AdminAddr: get("ADMIN_ADDR", ":9091"), WorkspaceAddr: get("WORKSPACE_GRPC_ADDR", "workspace:9090"), DatabaseURL: get("DATABASE_URL", ""), BFFAPIKey: get("BFF_API_KEY", ""), AvatarsBucket: get("S3_AVATARS_BUCKET", ""), AvatarsPublicURL: strings.TrimRight(get("S3_AVATARS_PUBLIC_URL", ""), "/")}
+	c := Config{SessionConfig: session, AccessPrivateKeyFile: get("ACCESS_TOKEN_PRIVATE_KEY_FILE", ""), HTTPAddr: get("HTTP_ADDR", ":8080"), AdminAddr: get("ADMIN_ADDR", ":9091"), WorkspaceAddr: get("WORKSPACE_GRPC_ADDR", "workspace:9090"), DatabaseURL: get("DATABASE_URL", ""), BFFAPIKey: get("BFF_API_KEY", ""), AvatarsBucket: get("S3_AVATARS_BUCKET", ""), AvatarsPublicURL: strings.TrimRight(get("S3_AVATARS_PUBLIC_URL", ""), "/")}
+	if strings.TrimSpace(c.AccessPrivateKeyFile) == "" {
+		return Config{}, errors.New("missing ACCESS_TOKEN_PRIVATE_KEY_FILE")
+	}
 	for _, s := range []struct{ name, value string }{{"HTTP_ADDR", c.HTTPAddr}, {"ADMIN_ADDR", c.AdminAddr}, {"WORKSPACE_GRPC_ADDR", c.WorkspaceAddr}} {
 		if _, _, addressErr := net.SplitHostPort(s.value); addressErr != nil {
 			return Config{}, errors.New("invalid " + s.name)
@@ -63,7 +67,7 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 	for _, s := range []struct {
 		name, def string
 		target    *time.Duration
-	}{{"ACCESS_TOKEN_TTL", "15m", &c.AccessTTL}, {"REFRESH_TOKEN_TTL", "720h", &c.RefreshTTL}, {"HTTP_TIMEOUT", "15s", &c.HTTPTimeout}, {"SHUTDOWN_TIMEOUT", "30s", &c.ShutdownTimeout}} {
+	}{{"ACCESS_TOKEN_TTL", "5m", &c.AccessTTL}, {"REFRESH_TOKEN_TTL", "720h", &c.RefreshTTL}, {"HTTP_TIMEOUT", "15s", &c.HTTPTimeout}, {"SHUTDOWN_TIMEOUT", "30s", &c.ShutdownTimeout}} {
 		v, e := time.ParseDuration(get(s.name, s.def))
 		if e != nil || v < time.Second {
 			return Config{}, errors.New("invalid " + s.name)

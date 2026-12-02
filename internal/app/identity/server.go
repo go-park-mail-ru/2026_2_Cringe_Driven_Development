@@ -80,11 +80,15 @@ func newRPCServer(c SessionConfig, verifier grpcdelivery.SessionVerifier, logger
 // RunSessionRPC запускает проверку сессий отдельно от монолита и ожидает bounded shutdown.
 // Redis key namespace совпадает с существующим API, мутации Redis не повторяются.
 func RunSessionRPC(ctx context.Context, c SessionConfig, logger *slog.Logger) error {
+	tokens, err := security.LoadAccessTokenVerifier(c.AccessPublicKeyFile)
+	if err != nil {
+		return err
+	}
 	client := goredis.NewClient(&goredis.Options{Addr: c.RedisAddr, Password: c.RedisPassword, DB: c.RedisDB, MaxRetries: -1, DialTimeout: 2 * time.Second, ContextTimeoutEnabled: true})
 	client.AddHook(observability.RedisHook{})
 	defer func() { _ = client.Close() }()
 	store := authredis.NewStore(client, "", c.RedisTimeout)
-	verifier := usecase.NewSessionValidator(security.NewAccessToken([]byte(c.JWTSecret), time.Minute), store)
+	verifier := usecase.NewSessionValidator(tokens, store)
 	server, err := NewSessionRPCServer(c, verifier, logger)
 	if err != nil {
 		return err

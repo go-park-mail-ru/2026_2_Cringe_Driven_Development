@@ -12,12 +12,12 @@ import (
 
 // SessionConfig содержит только зависимости первого gRPC-входа Identity.
 type SessionConfig struct {
-	LogLevel                            slog.Level
-	GRPCAddr, Version                   string
-	JWTSecret, RedisAddr, RedisPassword string
-	TLSCertFile, TLSKeyFile, TLSCAFile  string
-	RedisDB                             int
-	RedisTimeout                        time.Duration
+	LogLevel                                      slog.Level
+	GRPCAddr, Version                             string
+	AccessPublicKeyFile, RedisAddr, RedisPassword string
+	TLSCertFile, TLSKeyFile, TLSCAFile            string
+	RedisDB                                       int
+	RedisTimeout                                  time.Duration
 }
 
 // LoadSessionConfig читает настройки через lookup без зависимости от глобальной среды.
@@ -29,7 +29,7 @@ func LoadSessionConfig(lookup func(string) (string, bool)) (SessionConfig, error
 		}
 		return fallback
 	}
-	c := SessionConfig{GRPCAddr: get("GRPC_ADDR", ":9090"), Version: get("VERSION", "local"), JWTSecret: get("JWT_SECRET", ""), RedisPassword: get("REDIS_PASSWORD", ""), TLSCertFile: get("TLS_CERT_FILE", ""), TLSKeyFile: get("TLS_KEY_FILE", ""), TLSCAFile: get("TLS_CA_FILE", "")}
+	c := SessionConfig{GRPCAddr: get("GRPC_ADDR", ":9090"), Version: get("VERSION", "local"), AccessPublicKeyFile: get("ACCESS_TOKEN_PUBLIC_KEY_FILE", ""), RedisPassword: get("REDIS_PASSWORD", ""), TLSCertFile: get("TLS_CERT_FILE", ""), TLSKeyFile: get("TLS_KEY_FILE", ""), TLSCAFile: get("TLS_CA_FILE", "")}
 	switch get("LOG_LEVEL", "info") {
 	case "debug":
 		c.LogLevel = slog.LevelDebug
@@ -42,7 +42,7 @@ func LoadSessionConfig(lookup func(string) (string, bool)) (SessionConfig, error
 	default:
 		return SessionConfig{}, errors.New("invalid LOG_LEVEL")
 	}
-	for _, setting := range []struct{ name, value string }{{"JWT_SECRET", c.JWTSecret}, {"TLS_CERT_FILE", c.TLSCertFile}, {"TLS_KEY_FILE", c.TLSKeyFile}, {"TLS_CA_FILE", c.TLSCAFile}} {
+	for _, setting := range []struct{ name, value string }{{"ACCESS_TOKEN_PUBLIC_KEY_FILE", c.AccessPublicKeyFile}, {"TLS_CERT_FILE", c.TLSCertFile}, {"TLS_KEY_FILE", c.TLSKeyFile}, {"TLS_CA_FILE", c.TLSCAFile}} {
 		if strings.TrimSpace(setting.value) == "" {
 			return SessionConfig{}, errors.New("missing " + setting.name)
 		}

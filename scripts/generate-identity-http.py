@@ -29,6 +29,14 @@ def generate(check=False, service="identity"):
             path: entry for path, entry in source["paths"].items()
             if path.startswith(("/auth/", "/users/"))
         }
+        logout_all = source["paths"]["/auth/logout-all"]["post"]
+        logout_all["description"] = logout_all["description"].replace(
+            "ранее выданные access-токены больше не дают доступа к защищённым ручкам",
+            "Identity отклоняет ранее выданные access-токены",
+        ).replace(
+            "refresh-токены не позволяют обновлять токены.",
+            "refresh-токены не позволяют обновлять токены. Workspace проверяет ранее выданные access JWT до истечения их срока.",
+        )
     else:
         source["paths"] = {
             path: entry for path, entry in source["paths"].items()
@@ -49,7 +57,7 @@ def generate(check=False, service="identity"):
         }
         source["info"]["description"] = (
             "Внутренний HTTP API Workspace под префиксом /api/v1. Все операции требуют mTLS "
-            "с идентичностью BFF и X-BFF-Key. Пользовательская сессия проверяется через Identity."
+            "с идентичностью BFF и X-BFF-Key. Подпись и срок access JWT проверяются локально. После отзыва сессии JWT проходит локальную проверку до exp."
         )
         schemas = source["components"]["schemas"]
         schemas["Error"]["properties"]["code"]["enum"].extend(["conflict", "runtime_not_ready"])
@@ -68,7 +76,7 @@ def generate(check=False, service="identity"):
                     continue
                 if "description" in operation:
                     desc = operation["description"]
-                    operation["description"] = desc.replace("Bearer JWT → Redis ValidateAccess", "Bearer → Identity ValidateSession")
+                    operation["description"] = desc.replace("Bearer JWT → Redis ValidateAccess", "локальная проверка Bearer access JWT")
                 for status, desc in (("500", "Внутренняя ошибка сервиса"), ("503", "Identity или другая зависимость недоступны"), ("504", "Истёк срок ожидания зависимости")):
                     operation["responses"].setdefault(status, {
                         "description": desc, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}

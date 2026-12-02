@@ -2,7 +2,7 @@
 
 BFF обращается к Identity и Workspace по HTTPS. Оба прикладных входа
 требуют сертификат BFF и один действующий заголовок `X-BFF-Key`.
-Workspace проверяет пользовательский Bearer через Identity по gRPC.
+Workspace проверяет подпись и срок access JWT локально.
 Workspace вызывает Environments для создания и удаления окружения и
 управления сессией. Environments вызывает назначенный Python runtime-agent
 по gRPC. Адрес агента определяется по данным Environments.
@@ -12,7 +12,7 @@ Workspace вызывает Environments для создания и удален�
 flowchart LR
     BFF -->|HTTPS mTLS| Identity
     BFF -->|HTTPS mTLS| Workspace
-    Workspace -->|gRPC session and users| Identity
+    Workspace -->|gRPC users| Identity
     Identity -->|gRPC account cleanup| Workspace
     Workspace -->|gRPC| Environments
     Environments -->|gRPC mTLS| RuntimeAgent[Python runtime-agent]
@@ -54,7 +54,9 @@ Go-процессу задаётся `DATABASE_URL` только с правам
 | `WORKSPACE_GRPC_ADDR` | Identity, по умолчанию `workspace:9090` |
 | `WORKSPACE_CURSOR_KEY` | Workspace, минимум 32 байта, отдельный ключ курсоров |
 | `WORKERS_PAUSED` | Все Go-сервисы, `false` по умолчанию. Значение `true` отключает фоновые доменные workers для проверки после переноса |
-| `JWT_SECRET`, `TOTP_ENCRYPTION_KEY`, `REDIS_*`, `S3_AVATARS_*` | Identity |
+| `ACCESS_TOKEN_PRIVATE_KEY_FILE` | Identity, Ed25519 PKCS#8 PEM |
+| `ACCESS_TOKEN_PUBLIC_KEY_FILE` | Identity и Workspace, Ed25519 SubjectPublicKeyInfo PEM |
+| `TOTP_ENCRYPTION_KEY`, `REDIS_*`, `S3_AVATARS_*` | Identity |
 | `RUNTIME_*`, `AGENT_GRPC_PORT` | Environments; агентский порт по умолчанию `9090` |
 | `STATE_DIR`, `WORKSPACE_PATH`, `KERNEL_NETWORK`, `KERNEL_DNS`, `PYTHON_IMAGE` | Runtime-agent |
 

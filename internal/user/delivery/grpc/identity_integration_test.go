@@ -139,7 +139,8 @@ func TestIdentityService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"DATABASE_URL": parsed.String(), "JWT_SECRET": "full-service-jwt-secret", "BFF_API_KEY": "full-service-bff-key", "TOTP_ENCRYPTION_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "TLS_CERT_FILE": session.TLSCertFile, "TLS_KEY_FILE": session.TLSKeyFile, "TLS_CA_FILE": session.TLSCAFile, "REDIS_HOST": host, "REDIS_PORT": port, "REDIS_DB": "2", "S3_AVATARS_BUCKET": "avatars", "S3_AVATARS_PUBLIC_URL": "https://cdn.example/avatars"}
+	privateKey, publicKey := testAccessKeyFiles(t)
+	env := map[string]string{"DATABASE_URL": parsed.String(), "ACCESS_TOKEN_PRIVATE_KEY_FILE": privateKey, "ACCESS_TOKEN_PUBLIC_KEY_FILE": publicKey, "BFF_API_KEY": "full-service-bff-key", "TOTP_ENCRYPTION_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "TLS_CERT_FILE": session.TLSCertFile, "TLS_KEY_FILE": session.TLSKeyFile, "TLS_CA_FILE": session.TLSCAFile, "REDIS_HOST": host, "REDIS_PORT": port, "REDIS_DB": "2", "S3_AVATARS_BUCKET": "avatars", "S3_AVATARS_PUBLIC_URL": "https://cdn.example/avatars"}
 	cfg, err := identity.LoadConfig(func(name string) (string, bool) { v, ok := env[name]; return v, ok })
 	if err != nil {
 		t.Fatal(err)
@@ -340,7 +341,19 @@ func TestIdentityService(t *testing.T) {
 	request("POST", "/api/v1/auth/login", cfg.BFFAPIKey, "", `{"login":"reader_new","password":"long-test-password"}`, 412)
 	request("POST", "/api/v1/auth/disable2fa", cfg.BFFAPIKey, token, `{"password":"long-test-password"}`, 200)
 	request("PATCH", "/api/v1/users/me", cfg.BFFAPIKey, token, `{"login":"reader"}`, 200)
+	loginBody := `{"login":"reader","password":"long-test-password"}`
+	otherSession := request("POST", "/api/v1/auth/login", cfg.BFFAPIKey, "", loginBody, 200)["tokens"].(map[string]any)
+	singleSession := request("POST", "/api/v1/auth/login", cfg.BFFAPIKey, "", loginBody, 200)["tokens"].(map[string]any)
+	singleRefresh := fmt.Sprintf(`{"refresh_token":%q}`, singleSession["refresh_token"])
+	request("POST", "/api/v1/auth/logout", cfg.BFFAPIKey, singleSession["access_token"].(string), singleRefresh, 204)
+	request("POST", "/api/v1/auth/refresh", cfg.BFFAPIKey, "", singleRefresh, 401)
+	otherRefresh := fmt.Sprintf(`{"refresh_token":%q}`, otherSession["refresh_token"])
+	otherRotated := request("POST", "/api/v1/auth/refresh", cfg.BFFAPIKey, "", otherRefresh, 200)
 	request("POST", "/api/v1/auth/logout-all", cfg.BFFAPIKey, token, "", 204)
+	for _, revoked := range []any{refreshed["refresh_token"], otherRotated["refresh_token"]} {
+		request("POST", "/api/v1/auth/refresh", cfg.BFFAPIKey, "", fmt.Sprintf(`{"refresh_token":%q}`, revoked), 401)
+	}
+
 	_, err = sessionClient.ValidateSession(rpcCtx, &identityv1.ValidateSessionRequest{AccessToken: token})
 	if status.Code(err) != codes.Unauthenticated {
 		t.Fatal("revoked session remains valid")
