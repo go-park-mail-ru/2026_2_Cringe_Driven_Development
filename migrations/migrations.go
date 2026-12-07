@@ -1,4 +1,4 @@
-// Package migrations хранит SQL-миграции и применяет их при старте.
+// Package migrations хранит SQL-миграции и применяет их в отдельном процессе.
 package migrations
 
 import (

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/models"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/repository"
@@ -20,8 +21,16 @@ type DB interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
-const selectNotebook = `SELECT id, owner_id, name, file_key, cells_count, created_at, updated_at
+const (
+	selectNotebook = `SELECT id, owner_id, name, file_key, cells_count, created_at, updated_at
 	FROM notebooks WHERE id = $1 AND owner_id = $2`
+	lockNotebook   = selectNotebook + ` FOR UPDATE`
+	insertNotebook = `INSERT INTO notebooks (owner_id, name, file_key, cells_count) VALUES ($1, $2, $3, $4)
+		RETURNING id, created_at, updated_at`
+	listNotebooks = `SELECT id, name, cells_count, updated_at FROM notebooks
+		WHERE owner_id = $1 ORDER BY updated_at DESC`
+	updateNotebook = `UPDATE notebooks SET cells_count = $2, updated_at = now() WHERE id = $1`
+)
 
 // NotebookRepository реализует repository.Metadata на таблице notebooks.
 type NotebookRepository struct {
@@ -38,8 +47,7 @@ func NewNotebookRepository(db DB) *NotebookRepository {
 // Create вставляет строку; id и время создания выдаёт база.
 func (r *NotebookRepository) Create(ctx context.Context, n models.Notebook) (models.Notebook, error) {
 	err := r.db.QueryRow(ctx,
-		`INSERT INTO notebooks (owner_id, name, file_key, cells_count) VALUES ($1, $2, $3, $4)
-		RETURNING id, created_at, updated_at`,
+		insertNotebook,
 		n.OwnerID, n.Name, n.FileKey, n.CellsCount,
 	).Scan(&n.ID, &n.CreatedAt, &n.UpdatedAt)
 	if err != nil {
@@ -51,8 +59,7 @@ func (r *NotebookRepository) Create(ctx context.Context, n models.Notebook) (mod
 // List отдаёт блокноты владельца, сначала недавно изменённые.
 func (r *NotebookRepository) List(ctx context.Context, ownerID int64) ([]models.NotebookSummary, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT id, name, cells_count, updated_at FROM notebooks
-		WHERE owner_id = $1 ORDER BY updated_at DESC`,
+		listNotebooks,
 		ownerID,
 	)
 	if err != nil {
@@ -76,9 +83,14 @@ func (r *NotebookRepository) Modify(ctx context.Context, id, ownerID int64, fn f
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer func() {
+		// После отмены HTTP-запроса транзакцию всё равно нужно освободить.
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		_ = tx.Rollback(rollbackCtx)
+	}()
 
-	n, err := scanNotebook(tx.QueryRow(ctx, selectNotebook+` FOR UPDATE`, id, ownerID))
+	n, err := scanNotebook(tx.QueryRow(ctx, lockNotebook, id, ownerID))
 	if err != nil {
 		return err
 	}
@@ -86,14 +98,17 @@ func (r *NotebookRepository) Modify(ctx context.Context, id, ownerID int64, fn f
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx,
-		`UPDATE notebooks SET cells_count = $2, updated_at = now() WHERE id = $1`,
+	// Файл уже сохранён. Завершаем запись метаданных даже после отмены запроса.
+	finalizeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+	_, err = tx.Exec(finalizeCtx,
+		updateNotebook,
 		id, cellsCount,
 	)
 	if err != nil {
 		return fmt.Errorf("update notebook: %w", err)
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = tx.Commit(finalizeCtx); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
 	return nil

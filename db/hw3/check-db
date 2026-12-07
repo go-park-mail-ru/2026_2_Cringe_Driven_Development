@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+stand="$(dirname "${BASH_SOURCE[0]}")/stand"
+admin() {
+  "$stand" exec -T --user postgres db psql -X -v ON_ERROR_STOP=1 -U postgres -d app_db "$@"
+}
+app() {
+  "$stand" run --rm --no-deps -T psql "$@"
+}
+expect_failure() {
+  local expected="$1"
+  shift
+  local result
+  if result=$("$@" 2>&1) || ! [[ "$result" =~ $expected ]]; then
+    printf '%s\n' "$result" >&2
+    printf 'Ожидался отказ PostgreSQL (%s)\n' "$expected" >&2
+    return 1
+  fi
+  printf '%s\n' "$result" | grep -E 'ERROR:|FATAL:'
+}
+expect_sqlstate() {
+  expect_failure "ERROR:[[:space:]]+$1:" app -c "$2"
+}
+
+admin -P pager=off <<'SQL'
+SELECT name, setting, unit, sourcefile, pending_restart
+  FROM pg_settings
+ WHERE name IN ('server_version', 'max_connections', 'reserved_connections',
+                'superuser_reserved_connections', 'listen_addresses', 'hba_file',
+                'shared_buffers', 'work_mem',
+                'logging_collector', 'log_destination', 'log_directory',
+                'log_rotation_age', 'log_rotation_size', 'log_min_error_statement',
+                'log_min_duration_statement', 'shared_preload_libraries',
+                'auto_explain.log_min_duration', 'auto_explain.sample_rate')
+ ORDER BY name;
+SELECT line_number, type, database, user_name, address, netmask, auth_method, error
+  FROM pg_hba_file_rules ORDER BY line_number;
+SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolinherit, rolreplication,
+       rolbypassrls, rolconnlimit, EXISTS (SELECT FROM pg_auth_members WHERE member = oid) AS member_of_role
+  FROM pg_roles WHERE rolname = 'cellestial_app';
+SELECT table_name, privilege_type, string_agg(column_name, ', ' ORDER BY column_name) AS columns
+  FROM information_schema.column_privileges
+ WHERE grantee = 'cellestial_app'
+ GROUP BY table_name, privilege_type ORDER BY table_name, privilege_type;
+SELECT table_name, privilege_type
+  FROM information_schema.table_privileges
+ WHERE grantee = 'cellestial_app' ORDER BY table_name, privilege_type;
+SELECT usename, application_name, state, count(*)
+  FROM pg_stat_activity WHERE application_name = 'cellestial-api'
+ GROUP BY usename, application_name, state;
+SELECT t.relname, t.seq_scan, t.idx_scan, io.heap_blks_read, io.heap_blks_hit,
+       io.idx_blks_read, io.idx_blks_hit
+  FROM pg_stat_user_tables AS t
+  JOIN pg_statio_user_tables AS io USING (relid)
+ WHERE t.schemaname = 'public' AND t.relname IN ('users', 'refresh_sessions', 'notebooks')
+ ORDER BY t.relname;
+SELECT relname, indexrelname, idx_scan
+  FROM pg_stat_user_indexes
+ WHERE schemaname = 'public' AND relname IN ('users', 'refresh_sessions', 'notebooks')
+ ORDER BY relname, indexrelname;
+SQL
+
+listen_addresses=$(admin -Atc 'SHOW listen_addresses')
+if [[ "$listen_addresses" != '127.0.0.1,172.30.197.10' ]]; then
+  printf 'Неожиданные адреса PostgreSQL: %s\n' "$listen_addresses" >&2
+  exit 1
+fi
+
+role_limit=$(admin -Atc "SELECT rolconnlimit FROM pg_roles WHERE rolname = 'cellestial_app'")
+if [[ "$role_limit" != 6 ]]; then
+  printf 'Ожидался лимит роли cellestial_app 6, получено %s\n' "$role_limit" >&2
+  exit 1
+fi
+
+app -c 'SELECT current_user;' -c 'SHOW statement_timeout;' -c 'SHOW lock_timeout;'
+expect_failure 'password authentication failed' \
+  "$stand" run --rm --no-deps -T -e PGPASSWORD=hw3-invalid-password psql -c 'SELECT current_user;'
+expect_failure 'no pg_hba.conf entry' app -d postgres -c 'SELECT current_user;'
+expect_sqlstate 42501 'BEGIN; CREATE TABLE public.permission_probe (id integer); ROLLBACK;'
+expect_sqlstate 42501 'SELECT created_at FROM public.refresh_sessions LIMIT 0;'
+expect_sqlstate 57014 'SELECT pg_sleep(2)'
+app -c 'SELECT pg_sleep(0.35) AS homework_slow_statement;'
+
+# Держим транзакцию открытой, пока снимок pg_locks и проверка таймаута не завершены.
+coproc holder {
+  "$stand" exec -T --user postgres -e PGAPPNAME=hw3-lock-holder db \
+    psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d app_db
+}
+holder_pid=$holder_PID
+holder_input=${holder[1]}
+holder_output=${holder[0]}
+release_lock() {
+  exec {holder_input}>&-
+  wait "$holder_pid"
+}
+trap 'release_lock || true' EXIT
+printf '%s\n' "BEGIN; SET LOCAL lock_timeout = '2s';" \
+  "SET LOCAL idle_in_transaction_session_timeout = '30s';" \
+  'LOCK TABLE public.notebooks IN ACCESS EXCLUSIVE MODE;' '\echo locked' >&"$holder_input"
+if ! read -r -t 15 ready <&"$holder_output" || [[ "$ready" != locked ]]; then
+  printf 'Не удалось захватить тестовую блокировку\n' >&2
+  exit 1
+fi
+admin -P pager=off <<'SQL'
+SELECT activity.pid, lock.relation::regclass AS relation, lock.mode, lock.granted
+  FROM pg_locks AS lock
+  JOIN pg_stat_activity AS activity USING (pid)
+ WHERE activity.application_name = 'hw3-lock-holder'
+   AND lock.relation = 'public.notebooks'::regclass
+   AND lock.granted;
+SQL
+expect_sqlstate 55P03 'SELECT id FROM public.notebooks LIMIT 1'
+release_lock
+trap - EXIT
+app -c 'SELECT count(*) FROM public.notebooks;'
+
+admin -P pager=off <<'SQL'
+WITH app_queries AS (
+    SELECT calls, total_exec_time, mean_exec_time, rows, shared_blks_hit, shared_blks_read,
+           regexp_replace(query, '[[:space:]]+', ' ', 'g') AS query
+      FROM pg_stat_statements
+     WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+       AND userid = (SELECT oid FROM pg_roles WHERE rolname = 'cellestial_app')
+)
+SELECT calls, round(total_exec_time::numeric, 3) AS total_ms,
+       round(mean_exec_time::numeric, 3) AS mean_ms, rows,
+       round(100.0 * shared_blks_hit / nullif(shared_blks_hit + shared_blks_read, 0), 2) AS shared_hit_pct,
+       query
+  FROM app_queries
+ WHERE query ~* '^(SELECT .+ FROM (users|notebooks) WHERE |INSERT INTO (users|refresh_sessions|notebooks) |UPDATE notebooks |DELETE FROM refresh_sessions )'
+ ORDER BY total_exec_time DESC, query;
+SQL
+
+# Сначала check-http.py создаёт блокноты. Здесь используется ID их владельца.
+app <<'SQL'
+BEGIN READ ONLY;
+SELECT owner_id AS demo_owner_id FROM public.notebooks ORDER BY id DESC LIMIT 1 \gset
+PREPARE hw3_list_notebooks(bigint) AS
+SELECT id, name, cells_count, updated_at
+  FROM notebooks
+ WHERE owner_id = $1
+ ORDER BY updated_at DESC;
+EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) EXECUTE hw3_list_notebooks(:'demo_owner_id'::bigint);
+ROLLBACK;
+SQL

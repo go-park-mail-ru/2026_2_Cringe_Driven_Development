@@ -3,9 +3,11 @@
 .idea
 .vscode
 bin/
-.env
-.env.*
+**/.env
+**/.env.*
 *.md
 docker-compose.yml
 coverage.out
 coverage-summary.txt
+
+db/hw3/artifacts/

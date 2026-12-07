@@ -1,6 +1,7 @@
 services:
   api:
-    build:
+    image: "${COMPOSE_PROJECT_NAME:-cellestial}-api:dev"
+    build: &api-build
       context: .
       dockerfile: build/main.Dockerfile
     ports:
@@ -10,9 +11,10 @@ services:
       - PORT=${PORT:-8080}
       - WRITE_TIMEOUT=${WRITE_TIMEOUT:-15s}
       - READ_TIMEOUT=${READ_TIMEOUT:-15s}
-      - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
-      - POSTGRES_HOST=${POSTGRES_HOST:-db}
+      - POSTGRES_USER=cellestial_app
+      - POSTGRES_PASSWORD=${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}
+      - POSTGRES_POOL_MAX_CONNS=${POSTGRES_POOL_MAX_CONNS:-4}
+      - POSTGRES_HOST=db
       - POSTGRES_DB=${POSTGRES_DB:-app_db}
       - JWT_SECRET=${JWT_SECRET}
       - ACCESS_TOKEN_TTL=${ACCESS_TOKEN_TTL:-15m}
@@ -26,22 +28,52 @@ services:
       - S3_NOTEBOOKS_BUCKET=${S3_NOTEBOOKS_BUCKET:-}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-}
     depends_on:
+      provision:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  migrate:
+    image: "${COMPOSE_PROJECT_NAME:-cellestial}-api:dev"
+    build: *api-build
+    command: ["./server", "migrate"]
+    network_mode: service:db
+    environment:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-app_db}
+    depends_on:
       db:
         condition: service_healthy
-    restart: unless-stopped
+
+  provision:
+    image: postgres:18-alpine
+    network_mode: service:db
+    environment:
+      PGHOST: 127.0.0.1
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-app_db}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}
+    command: ["psql", "-X", "-f", "/setup/role.sql"]
+    volumes:
+      - ./db/hw3/postgres/role.sql:/setup/role.sql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   db:
     image: postgres:18-alpine
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       - POSTGRES_DB=${POSTGRES_DB:-app_db}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-app_db}"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 5

@@ -18,22 +18,27 @@ import (
 	userdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/delivery"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/repository/postgres"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/usecase"
-	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/migrations"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-type contextKey string
-
-const requestIDKey contextKey = "requestID"
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	if err := run(); err != nil {
+	if err := runCommand(os.Args[1:]); err != nil {
 		slog.Error("application stopped with error", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
+}
+
+// runCommand запускает HTTP-сервер или отдельный процесс миграции.
+func runCommand(args []string) error {
+	if len(args) == 0 {
+		return run()
+	}
+	if len(args) == 1 && args[0] == "migrate" {
+		return migratePostgres()
+	}
+	return errors.New("usage: server [migrate]")
 }
 
 func run() error {
@@ -57,28 +62,12 @@ func run() error {
 		return errors.New("S3_NOTEBOOKS_BUCKET is not set")
 	}
 
-	dbUser := getEnv("POSTGRES_USER", "postgres")
-	dbPass := getEnv("POSTGRES_PASSWORD", "postgres")
-	dbHost := getEnv("POSTGRES_HOST", "db")
-	dbName := getEnv("POSTGRES_DB", "app_db")
-
 	ctx := context.Background()
-	dbURL := fmt.Sprintf("postgres://%s:%s@%s:5432/%s", dbUser, dbPass, dbHost, dbName)
-
-	pool, err := pgxpool.New(ctx, dbURL)
+	pool, err := openPostgres(ctx)
 	if err != nil {
-		return fmt.Errorf("unable to connect to database: %w", err)
-	}
-	defer pool.Close()
-
-	if err = pool.Ping(ctx); err != nil {
-		return fmt.Errorf("database ping failed: %w", err)
-	}
-	slog.Info("connected to postgres successfully")
-
-	if err = migrations.Up(ctx, pool); err != nil {
 		return err
 	}
+	defer pool.Close()
 
 	tokens := auth.NewAccessToken([]byte(jwtSecret), accessTTL)
 	userRepo := postgres.NewUserRepository(pool)
@@ -105,7 +94,7 @@ func run() error {
 	bindAddr := fmt.Sprintf("%s:%s", host, port)
 
 	httpServer := &http.Server{
-		Handler:      router,
+		Handler:      applicationHandler(router, os.Getenv("API_METRICS") == "true"),
 		Addr:         bindAddr,
 		WriteTimeout: writeTimeout,
 		ReadTimeout:  readTimeout,
