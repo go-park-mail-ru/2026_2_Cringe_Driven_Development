@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Показывает CPU, RAM, сетевой трафик контейнеров и RPS API."""
+
+import argparse
+import pathlib
+import subprocess
+import time
+import urllib.request
+
+
+def counter(scraper, url):
+    """Читает монотонный счётчик запросов из HTTP API."""
+    with scraper.open(url, timeout=3) as response:
+        for line in response.read().decode().splitlines():
+            if line.startswith("api_http_requests_total "):
+                return int(line.split()[1]), time.monotonic()
+    raise RuntimeError("API не вернул api_http_requests_total")
+
+
+def main():
+    """Снимает показания раз в выбранный интервал."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default="http://127.0.0.1:18083")
+    parser.add_argument("--samples", type=int, default=5)
+    args = parser.parse_args()
+    scraper = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    url = args.url.rstrip("/") + "/metrics"
+    stand = pathlib.Path(__file__).with_name("stand").resolve()
+    previous, sampled_at = counter(scraper, url)
+    for _ in range(args.samples):
+        time.sleep(1)
+        now, current_at = counter(scraper, url)
+        if now >= previous:
+            print(f"API: {(now - previous) / (current_at - sampled_at):.2f} запросов/с", flush=True)
+        else:
+            print("API: счётчик сброшен после перезапуска", flush=True)
+        previous, sampled_at = now, current_at
+        subprocess.run([stand, "stats", "--no-stream"], check=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,74 @@
+name: cellestial-hw3-api197
+
+services:
+  api:
+    ports: !override
+      - "127.0.0.1:${HW3_HTTP_PORT:-18083}:8080"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      POSTGRES_DB: app_db
+      POSTGRES_POOL_MAX_CONNS: "4"
+      COOKIE_SECURE: "false"
+      AWS_ENDPOINT_URL_S3: http://s3:8333
+      API_METRICS: "true"
+
+  db:
+    ports: !reset []
+    networks:
+      default:
+        ipv4_address: 172.30.197.10
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: app_db
+    command: ["postgres", "-c", "config_file=/etc/cellestial-postgres/postgresql.conf"]
+    volumes:
+      - ./db/hw3/postgres:/etc/cellestial-postgres:ro
+      - ./db/hw3/postgres/diagnostics.sh:/docker-entrypoint-initdb.d/10-diagnostics.sh:ro
+
+  migrate:
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: app_db
+
+  provision:
+    environment:
+      PGUSER: postgres
+      PGDATABASE: app_db
+      POSTGRES_APP_CONNECTION_LIMIT: "6"
+
+  s3:
+    ports: !reset []
+
+  report:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: db/hw3/report.Dockerfile
+    network_mode: none
+    volumes:
+      - postgres_data:/data:ro
+    command:
+      - sh
+      - -ec
+      - |
+        pgbadger --format stderr --prefix '%m [%p]: db=%d,user=%u,app=%a ' \
+          --outfile /tmp/pgbadger.html /data/18/docker/log/postgresql-*.log >&2
+        cat /tmp/pgbadger.html
+
+  psql:
+    profiles: ["tools"]
+    image: postgres:18-alpine
+    environment:
+      PGHOST: db
+      PGUSER: cellestial_app
+      PGPASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD}
+      PGDATABASE: app_db
+      PGAPPNAME: hw3-psql
+    entrypoint: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"]
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.197.0/24

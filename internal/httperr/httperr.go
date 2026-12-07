@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/api"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // ErrNotImplemented возвращают ещё не написанные хендлеры, клиент получает 501.
@@ -21,10 +22,14 @@ func Write(w http.ResponseWriter, status int, code api.ErrorCode, message string
 
 // Internal пишет причину в лог, а клиенту отдаёт 500 без подробностей.
 func Internal(w http.ResponseWriter, r *http.Request, err error) {
-	slog.ErrorContext(r.Context(), "internal error",
-		slog.String("path", r.URL.Path),
-		slog.String("error", err.Error()),
-	)
+	attributes := []any{slog.String("path", r.URL.Path)}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		attributes = append(attributes, slog.String("sqlstate", pgErr.Code))
+	} else {
+		attributes = append(attributes, slog.String("error", err.Error()))
+	}
+	slog.ErrorContext(r.Context(), "internal error", attributes...)
 	Write(w, http.StatusInternalServerError, api.Internal, "internal server error")
 }
 
