@@ -109,11 +109,14 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	if c.NotebookPDFSocket != "" {
 		pdfRenderer = pdf.NewRenderer(c.NotebookPDFSocket)
 	}
+	pdfExport := notebooks.WithPDFExport(pdfRenderer, func() (notebooks.PDFBuffer, error) {
+		return pdf.NewTempBuffer()
+	})
 	books := notebooks.NewNotebookUsecase(notebookpostgres.NewNotebookRepository(pool), store, cursor.New(key),
 		notebooks.WithCellLimit(func(ctx context.Context) (int, error) {
 			settings, readErr := readConfig(ctx)
 			return settings.MaxCells, readErr
-		}), notebooks.WithImportDecoder(ipynb.DecodeImport), notebooks.WithImportStream(ipynb.DecodeImportStream), notebooks.WithExport(ipynb.EncodeDocumentStream), notebooks.WithCommentCursor(cursor.NewCommentCodec(key)), notebooks.WithUsers(users), notebooks.WithPDFExport(pdfRenderer, pdf.NewTempBuffer))
+		}), notebooks.WithImportDecoder(ipynb.DecodeImport), notebooks.WithImportStream(ipynb.DecodeImportStream), notebooks.WithExport(ipynb.EncodeDocumentStream), notebooks.WithCommentCursor(cursor.NewCommentCodec(key)), notebooks.WithUsers(users), pdfExport)
 	runtime := sessions.NewService(store, nil, agent).WithRunAll(func(ctx context.Context) (bool, error) {
 		view, readErr := readScope(ctx)
 		if readErr != nil {

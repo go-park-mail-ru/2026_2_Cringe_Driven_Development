@@ -44,7 +44,10 @@ func newExportHandler(repo exportNotebooks, renderer pdfTestRenderer) *Handler {
 		_, err := io.WriteString(out, payload)
 		return err
 	}
-	return NewHandler(usecase.NewNotebookUsecase(repo, nil, nil, usecase.WithExport(encode), usecase.WithPDFExport(renderer, pdf.NewTempBuffer)))
+	pdfExport := usecase.WithPDFExport(renderer, func() (usecase.PDFBuffer, error) {
+		return pdf.NewTempBuffer()
+	})
+	return NewHandler(usecase.NewNotebookUsecase(repo, nil, nil, usecase.WithExport(encode), pdfExport))
 }
 
 type pdfTestRenderer func(context.Context, string, io.Reader, int64, io.Writer) error
