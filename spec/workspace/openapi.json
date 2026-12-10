@@ -6390,7 +6390,8 @@
     "/notebooks/{id}/export": {
       "get": {
         "operationId": "exportNotebook",
-        "summary": "Скачивание согласованной версии блокнота как IPYNB",
+        "summary": "Скачивание сохранённого блокнота как IPYNB или PDF",
+        "description": "Экспорт включает сохранённые результаты и доступен после остановки окружения. Скачать файл могут владелец, viewer и commenter с персональным доступом. Одна публичная ссылка не даёт доступа к этому маршруту.",
         "tags": [
           "notebooks"
         ],
@@ -6418,13 +6419,34 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ipynb",
+                "pdf"
+              ],
+              "default": "ipynb"
+            },
+            "example": "ipynb",
+            "description": "Пустое, повторное или неизвестное значение даёт 400."
           }
         ],
         "responses": {
           "200": {
-            "description": "IPYNB и хеш одного согласованного снимка",
+            "description": "Файл одной согласованной сохранённой версии блокнота",
             "content": {
               "application/x-ipynb+json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -6435,17 +6457,20 @@
               "ETag": {
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "Ревизия блокнота. Возвращается только для IPYNB."
               },
               "Content-Digest": {
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "SHA-256 фактического тела ответа."
               },
               "Content-Disposition": {
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "Вложение с серверным именем файла и расширением формата. Поддерживаются имена в UTF-8."
               },
               "Content-Length": {
                 "schema": {
@@ -6460,7 +6485,7 @@
             }
           },
           "400": {
-            "description": "Неверный ID блокнота",
+            "description": "Неверный ID блокнота или параметр format",
             "content": {
               "application/json": {
                 "schema": {
@@ -6500,7 +6525,7 @@
             }
           },
           "413": {
-            "description": "Документ больше 128 МиБ",
+            "description": "Превышен лимит размера: IPYNB 128 МиБ, для PDF вход 16 МиБ или выход 32 МиБ",
             "content": {
               "application/json": {
                 "schema": {
@@ -6520,7 +6545,7 @@
             }
           },
           "500": {
-            "description": "Не удалось подготовить согласованный снимок",
+            "description": "Не удалось подготовить файл",
             "content": {
               "application/json": {
                 "schema": {
@@ -6530,7 +6555,7 @@
             }
           },
           "503": {
-            "description": "Зависимость недоступна",
+            "description": "Конвертер недоступен или слот PDF занят (dependency_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6540,7 +6565,7 @@
             }
           },
           "504": {
-            "description": "Истёк срок ожидания зависимости",
+            "description": "Истёк срок подготовки PDF (deadline_exceeded)",
             "content": {
               "application/json": {
                 "schema": {

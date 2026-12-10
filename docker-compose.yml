@@ -132,6 +132,7 @@ services:
 
   workspace:
     <<: *service
+    image: ${COMPOSE_PROJECT_NAME:-cellestial-local}-workspace
     build:
       context: .
       dockerfile: build/services.Dockerfile
@@ -142,6 +143,7 @@ services:
       BFF_API_KEY: ${BFF_API_KEY:?set BFF_API_KEY in .env}
       ACCESS_TOKEN_PUBLIC_KEY_FILE: /tls/access.pub
       WORKSPACE_CURSOR_KEY: ${WORKSPACE_CURSOR_KEY:?set WORKSPACE_CURSOR_KEY in .env}
+      NOTEBOOK_PDF_SOCKET: /run/notebook-pdf/pdf.sock
       IDENTITY_GRPC_ADDR: identity:9090
       ENVIRONMENTS_GRPC_ADDR: environments:9090
       ONLINECONF_URL: https://onlineconf:8080
@@ -150,6 +152,7 @@ services:
       - "127.0.0.1:${WORKSPACE_HTTP_PORT:-8082}:8080"
     volumes:
       - ./.local/tls/workspace:/tls:ro
+      - notebook_pdf_socket:/run/notebook-pdf:ro
     depends_on:
       <<: *service-dependencies
       identity:
@@ -158,6 +161,33 @@ services:
         condition: service_healthy
       onlineconf:
         condition: service_healthy
+      notebook-pdf:
+        condition: service_healthy
+
+  notebook-pdf:
+    image: ${COMPOSE_PROJECT_NAME:-cellestial-local}-workspace
+    pull_policy: never
+    restart: unless-stopped
+    command: ["python", "/app/pdf/worker.py", "/run/notebook-pdf/pdf.sock"]
+    network_mode: none
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [SYS_CHROOT]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./notebook-pdf/seccomp.json
+    mem_limit: 1280m
+    cpus: 2
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    volumes:
+      - notebook_pdf_socket:/run/notebook-pdf
+    healthcheck:
+      test: ["CMD", "python", "/app/pdf/worker.py", "/run/notebook-pdf/pdf.sock", "--check"]
+      interval: 5s
+      timeout: 4s
+      retries: 8
 
   environments:
     <<: *service
@@ -231,3 +261,4 @@ volumes:
   postgres_data:
   redis_data:
   s3_data:
+  notebook_pdf_socket:

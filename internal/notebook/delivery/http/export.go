@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 
@@ -18,16 +19,28 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// ExportNotebook передаёт сохранённый snapshot без удержания SQL-транзакции при сетевой записи.
+type notebookExporter interface {
+	Export(context.Context, int64, int64, io.Writer) (string, string, error)
+}
+
+// ExportNotebook передаёт сохранённый блокнот в запрошенном формате.
 func (h *Handler) ExportNotebook(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(mux.Vars(r)["id"], 10, 64)
 	if err != nil || id <= 0 {
 		httperr.Write(w, http.StatusBadRequest, api.ErrorCodeValidationError, "invalid notebook ID")
 		return
 	}
-	svc, ok := h.uc.(interface {
-		Export(context.Context, int64, int64, io.Writer) (string, string, error)
-	})
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	formats, specified := query["format"]
+	if err != nil || specified && (len(formats) != 1 || (formats[0] != "ipynb" && formats[0] != "pdf")) {
+		httperr.Write(w, http.StatusBadRequest, api.ErrorCodeValidationError, "invalid export format")
+		return
+	}
+	if specified && formats[0] == "pdf" {
+		h.exportPDF(w, r, id)
+		return
+	}
+	svc, ok := h.uc.(notebookExporter)
 	if !ok {
 		httperr.Write(w, http.StatusServiceUnavailable, "dependency_unavailable", "notebook export unavailable")
 		return
@@ -56,12 +69,16 @@ func (h *Handler) ExportNotebook(w http.ResponseWriter, r *http.Request) {
 		httperr.Internal(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Type", "application/x-ipynb+json")
-	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name + ".ipynb"}))
 	w.Header().Set("ETag", *quotedETag(revision))
-	w.Header().Set("Content-Digest", "sha-256=:"+base64.StdEncoding.EncodeToString(sum.Sum(nil))+":")
+	sendExport(w, r, file, size, name+".ipynb", "application/x-ipynb+json", sum.Sum(nil))
+}
+
+func sendExport(w http.ResponseWriter, r *http.Request, file io.Reader, size int64, filename, media string, digest []byte) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Type", media)
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+	w.Header().Set("Content-Digest", "sha-256=:"+base64.StdEncoding.EncodeToString(digest)+":")
 	w.WriteHeader(http.StatusOK)
 	if n, err := io.CopyBuffer(w, io.LimitReader(file, size), make([]byte, 64<<10)); err != nil || n != size {
 		middleware.MarkResponseFailure(r)

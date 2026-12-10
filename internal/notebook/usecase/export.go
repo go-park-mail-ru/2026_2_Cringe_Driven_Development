@@ -8,6 +8,9 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 )
 
+// ErrPDFUnavailable сообщает, что конвертер временно недоступен.
+var ErrPDFUnavailable = errors.New("PDF converter unavailable")
+
 // ExportEncoder пишет согласованный IPYNB в destination, читая ячейки по одной.
 type ExportEncoder func(context.Context, io.Writer, domain.Document, func(func(domain.Cell) error) error) error
 

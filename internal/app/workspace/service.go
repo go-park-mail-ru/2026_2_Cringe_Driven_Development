@@ -19,6 +19,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/cursor"
 	notebookidentity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/identityrpc"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/ipynb"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/pdf"
 	notebookpostgres "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/postgres"
 	notebookdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/delivery/http"
 	notebooks "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
@@ -104,11 +105,18 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	readConfig := productconfig.NewReader(onlineConfURL, c.OnlineConfKey, onlineConfTLS, onlineConfMetrics)
 	readScope := productconfig.NewScopeReader(onlineConfURL, productconfig.WorkspaceKeyHeader, c.OnlineConfKey, onlineConfTLS, onlineConfMetrics)
 	key := []byte(c.CursorKey)
+	var pdfRenderer notebooks.PDFRenderer
+	if c.NotebookPDFSocket != "" {
+		pdfRenderer = pdf.NewRenderer(c.NotebookPDFSocket)
+	}
+	pdfExport := notebooks.WithPDFExport(pdfRenderer, func() (notebooks.PDFBuffer, error) {
+		return pdf.NewTempBuffer()
+	})
 	books := notebooks.NewNotebookUsecase(notebookpostgres.NewNotebookRepository(pool), store, cursor.New(key),
 		notebooks.WithCellLimit(func(ctx context.Context) (int, error) {
 			settings, readErr := readConfig(ctx)
 			return settings.MaxCells, readErr
-		}), notebooks.WithImportDecoder(ipynb.DecodeImport), notebooks.WithImportStream(ipynb.DecodeImportStream), notebooks.WithExport(ipynb.EncodeDocumentStream), notebooks.WithCommentCursor(cursor.NewCommentCodec(key)), notebooks.WithUsers(users))
+		}), notebooks.WithImportDecoder(ipynb.DecodeImport), notebooks.WithImportStream(ipynb.DecodeImportStream), notebooks.WithExport(ipynb.EncodeDocumentStream), notebooks.WithCommentCursor(cursor.NewCommentCodec(key)), notebooks.WithUsers(users), pdfExport)
 	runtime := sessions.NewService(store, nil, agent).WithRunAll(func(ctx context.Context) (bool, error) {
 		view, readErr := readScope(ctx)
 		if readErr != nil {
