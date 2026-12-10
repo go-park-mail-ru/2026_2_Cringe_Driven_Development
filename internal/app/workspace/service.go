@@ -19,6 +19,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/cursor"
 	notebookidentity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/identityrpc"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/ipynb"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/pdf"
 	notebookpostgres "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/postgres"
 	notebookdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/delivery/http"
 	notebooks "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
@@ -121,8 +122,12 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 		return !found || enabled, nil
 	})
 	worker := sessions.NewWorker(store, control, agent, nil)
+	notebookHandler := notebookdelivery.NewHandler(books)
+	if c.NotebookPDFSocket != "" {
+		notebookHandler.WithPDFExport(pdf.NewRenderer(c.NotebookPDFSocket))
+	}
 	api, err := httptransport.NewWorkspaceRouter(httptransport.WorkspaceHandlers{
-		NotebookHandler: notebookdelivery.NewHandler(books),
+		NotebookHandler: notebookHandler,
 		RuntimeHandler:  sessiondelivery.NewHandler(runtime),
 		Files:           sessiondelivery.NewWorkspaceFileHandler(sessions.NewWorkspaceFiles(store, environmentsrpc.NewFiles(filesv1.NewFilesClient(environments)))),
 	}, verify, c.BFFKey, httpObserver(registry), httpMetrics)

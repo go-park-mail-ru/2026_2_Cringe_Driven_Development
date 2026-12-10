@@ -39,7 +39,24 @@ USER app
 EXPOSE 8080 9090 9091
 CMD ["./identity"]
 
-FROM service-runtime AS workspace
+# Revision 1228 matches the Python Playwright package pinned in requirements.txt.
+FROM mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48 AS pdf-browser
+
+FROM python:3.13-slim-bookworm AS workspace
+LABEL ru.cellestial.notebook-pdf="1"
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+COPY build/notebook-pdf/requirements.txt ./pdf/requirements.txt
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && pip install --no-cache-dir -r ./pdf/requirements.txt \
+    && python -m playwright install-deps chromium \
+    && apt-get install -y --no-install-recommends wget fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --create-home app \
+    && install -d -m 0700 -o app -g app /run/notebook-pdf
+COPY --from=pdf-browser /ms-playwright/chromium_headless_shell-1228 /ms-playwright/chromium_headless_shell-1228
+COPY build/notebook-pdf/render.py build/notebook-pdf/worker.py build/notebook-pdf/seccomp.json ./pdf/
+COPY --from=go-builder /out/migrate ./migrate
 COPY --from=workspace-builder /out/workspace ./workspace
 USER app
 EXPOSE 8080 9090 9091

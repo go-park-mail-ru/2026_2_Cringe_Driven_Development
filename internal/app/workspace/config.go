@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ type Config struct {
 	HTTPAddr, GRPCAddr, AdminAddr           string
 	IdentityAddr, EnvironmentsAddr          string
 	AccessPublicKeyFile                     string
+	NotebookPDFSocket                       string
 	DatabaseURL, BFFKey, CursorKey, Version string
 	TLS                                     mtls.Config
 	LogLevel                                slog.Level
@@ -38,8 +40,12 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		HTTPAddr: get("HTTP_ADDR", ":8080"), GRPCAddr: get("GRPC_ADDR", ":9090"), AdminAddr: get("ADMIN_ADDR", ":9091"),
 		AccessPublicKeyFile: get("ACCESS_TOKEN_PUBLIC_KEY_FILE", ""), IdentityAddr: get("IDENTITY_GRPC_ADDR", ""), EnvironmentsAddr: get("ENVIRONMENTS_GRPC_ADDR", ""),
 		OnlineConfURL: get("ONLINECONF_URL", ""), OnlineConfKey: get("ONLINECONF_WORKSPACE_KEY", ""),
-		DatabaseURL: get("DATABASE_URL", ""), BFFKey: get("BFF_API_KEY", ""), CursorKey: get("WORKSPACE_CURSOR_KEY", ""), Version: get("VERSION", "local"),
+		NotebookPDFSocket: get("NOTEBOOK_PDF_SOCKET", ""),
+		DatabaseURL:       get("DATABASE_URL", ""), BFFKey: get("BFF_API_KEY", ""), CursorKey: get("WORKSPACE_CURSOR_KEY", ""), Version: get("VERSION", "local"),
 		TLS: mtls.Config{CertFile: get("TLS_CERT_FILE", ""), KeyFile: get("TLS_KEY_FILE", ""), CAFile: get("TLS_CA_FILE", "")},
+	}
+	if c.NotebookPDFSocket != "" && !filepath.IsAbs(c.NotebookPDFSocket) {
+		return Config{}, errors.New("NOTEBOOK_PDF_SOCKET must be an absolute path")
 	}
 	if c.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))) != nil {
 		return Config{}, errors.New("invalid LOG_LEVEL")

@@ -91,29 +91,55 @@ def relay_paths(source):
         "workspace_generation": {"type": "string", "format": "uuid"}, "ready": {"type": "boolean"},
     }}
     download_headers = ("Accept-Ranges", "ETag", "Content-Length", "Content-Disposition")
+    export_success = response(
+        "Файл одной согласованной сохранённой версии блокнота",
+        binary, "application/x-ipynb+json",
+        ("ETag", "Content-Digest", "Content-Disposition", "Content-Length", "Cache-Control"),
+    )
+    export_success["content"]["application/pdf"] = {"schema": binary}
+    export_success["headers"]["ETag"]["description"] = "Ревизия блокнота. Возвращается только для IPYNB."
+    export_success["headers"]["Content-Digest"]["description"] = "SHA-256 фактического тела ответа."
+    export_success["headers"]["Content-Disposition"]["description"] = (
+        "Вложение с серверным именем файла и расширением формата. Поддерживаются имена в UTF-8."
+    )
+    export_format = parameter(
+        "format", "query",
+        {"type": "string", "enum": ["ipynb", "pdf"], "default": "ipynb"},
+        required=False,
+    )
+    export_format["example"] = "ipynb"
+    export_format["description"] = "Пустое, повторное или неизвестное значение даёт 400."
     prefix = "/runtime-sessions/{id}/workspace/"
     return {
         "/notebooks/{id}/export": {"get": {
             "operationId": "exportNotebook",
-            "summary": "Скачивание согласованной версии блокнота как IPYNB",
+            "summary": "Скачивание сохранённого блокнота как IPYNB или PDF",
+            "description": (
+                "Экспорт включает сохранённые результаты и доступен после остановки окружения. "
+                "Скачать файл могут владелец, viewer и commenter с персональным доступом. "
+                "Одна публичная ссылка не даёт доступа к этому маршруту."
+            ),
             "tags": ["notebooks"],
             "security": [{"bearerAuth": []}, {}],
             "parameters": [
                 parameter("id", "path", {"type": "integer", "format": "int64", "minimum": 1}),
                 parameter("X-BFF-Key", "header", {"type": "string"}),
+                export_format,
             ],
             "responses": {
-                "200": response("IPYNB и хеш одного согласованного снимка", binary, "application/x-ipynb+json",
-                                ("ETag", "Content-Digest", "Content-Disposition", "Content-Length", "Cache-Control")),
-                "400": response("Неверный ID блокнота", schema_ref("Error")),
+                "200": export_success,
+                "400": response("Неверный ID блокнота или параметр format", schema_ref("Error")),
                 "401": response("Переданный Bearer недействителен", schema_ref("Error")),
                 "403": response("Ключ BFF не прошёл проверку", schema_ref("Error")),
                 "404": response("Блокнот не найден или недоступен", schema_ref("Error")),
-                "413": response("Документ больше 128 МиБ", schema_ref("Error")),
+                "413": response(
+                    "Превышен лимит размера: IPYNB 128 МиБ, для PDF вход 16 МиБ или выход 32 МиБ",
+                    schema_ref("Error"),
+                ),
                 "429": response("Достигнут лимит одновременных передач", schema_ref("Error")),
-                "500": response("Не удалось подготовить согласованный снимок", schema_ref("Error")),
-                "503": response("Зависимость недоступна", schema_ref("Error")),
-                "504": response("Истёк срок ожидания зависимости", schema_ref("Error")),
+                "500": response("Не удалось подготовить файл", schema_ref("Error")),
+                "503": response("Конвертер недоступен или слот PDF занят (dependency_unavailable)", schema_ref("Error")),
+                "504": response("Истёк срок подготовки PDF (deadline_exceeded)", schema_ref("Error")),
             },
         }},
         prefix + "check": {"get": operation("checkWorkspace", "Проверка готовности файловой директории", {

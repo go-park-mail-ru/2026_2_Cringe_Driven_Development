@@ -65,6 +65,12 @@ if [ "$1" = environments ]; then
     test -s "$1.sha256"
     checksum=$(sha256sum "$1")
     test "${checksum%% *}" = "$(cat "$1.sha256")"
+elif [ "$1" = workspace ]; then
+    command -v python >/dev/null
+    command -v wget >/dev/null
+    test -s /app/pdf/worker.py
+    test -s /app/pdf/seccomp.json
+    test ! -e /app/agent
 else
     for tool in ansible-playbook python3 ssh; do
         if command -v "$tool" >/dev/null; then
@@ -75,5 +81,56 @@ else
     test ! -e /app/agent
 fi
 SH
+
+if [[ $service == workspace ]]; then
+    docker run --rm -i --network none --read-only --init --cap-drop ALL --cap-add SYS_CHROOT \
+        --security-opt no-new-privileges:true \
+        --security-opt seccomp=build/notebook-pdf/seccomp.json \
+        --memory 1280m --cpus 2 --tmpfs /tmp:size=128m,mode=1777 \
+        --entrypoint python "$image" - <<'PY'
+import base64
+import http.client
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+
+from nbformat import v4, writes
+
+book = v4.new_notebook(cells=[
+    v4.new_markdown_cell("# Проверка PDF"),
+    v4.new_code_cell("print(42)", execution_count=1,
+                     outputs=[v4.new_output("stream", name="stdout", text="42\n")]),
+])
+
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / "pdf.sock"
+    worker = subprocess.Popen(["python", "/app/pdf/worker.py", str(path)])
+    try:
+        deadline = time.monotonic() + 5
+        while not path.is_socket():
+            if worker.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError("PDF worker failed to bind")
+            time.sleep(.05)
+        with socket.socket(socket.AF_UNIX) as transport:
+            transport.settimeout(25)
+            transport.connect(str(path))
+            connection = http.client.HTTPConnection("notebook-pdf")
+            connection.sock = transport
+            title = base64.urlsafe_b64encode("Блокнот".encode()).decode().rstrip("=")
+            connection.request("POST", "/render", writes(book).encode(), {
+                "Content-Type": "application/x-ipynb+json",
+                "X-Notebook-Title": title,
+            })
+            response = connection.getresponse()
+            data = response.read()
+            assert response.status == 200 and response.getheader("Content-Type") == "application/pdf", response.status
+            assert data.startswith(b"%PDF-"), "invalid PDF"
+    finally:
+        worker.terminate()
+        worker.wait(timeout=5)
+PY
+fi
 
 printf 'Image check passed for %s (%s)\n' "$service" "$image"
