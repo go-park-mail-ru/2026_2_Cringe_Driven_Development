@@ -85,7 +85,7 @@ SH
 if [[ $service == workspace ]]; then
     docker run --rm -i --network none --read-only --init --cap-drop ALL --cap-add SYS_CHROOT \
         --security-opt no-new-privileges:true \
-        --security-opt seccomp=build/notebook-pdf/seccomp.json \
+        --security-opt seccomp=notebook-pdf/seccomp.json \
         --memory 1280m --cpus 2 --tmpfs /tmp:size=128m,mode=1777 \
         --entrypoint python "$image" - <<'PY'
 import base64

@@ -105,11 +105,15 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	readConfig := productconfig.NewReader(onlineConfURL, c.OnlineConfKey, onlineConfTLS, onlineConfMetrics)
 	readScope := productconfig.NewScopeReader(onlineConfURL, productconfig.WorkspaceKeyHeader, c.OnlineConfKey, onlineConfTLS, onlineConfMetrics)
 	key := []byte(c.CursorKey)
+	var pdfRenderer notebooks.PDFRenderer
+	if c.NotebookPDFSocket != "" {
+		pdfRenderer = pdf.NewRenderer(c.NotebookPDFSocket)
+	}
 	books := notebooks.NewNotebookUsecase(notebookpostgres.NewNotebookRepository(pool), store, cursor.New(key),
 		notebooks.WithCellLimit(func(ctx context.Context) (int, error) {
 			settings, readErr := readConfig(ctx)
 			return settings.MaxCells, readErr
-		}), notebooks.WithImportDecoder(ipynb.DecodeImport), notebooks.WithImportStream(ipynb.DecodeImportStream), notebooks.WithExport(ipynb.EncodeDocumentStream), notebooks.WithCommentCursor(cursor.NewCommentCodec(key)), notebooks.WithUsers(users))
+		}), notebooks.WithImportDecoder(ipynb.DecodeImport), notebooks.WithImportStream(ipynb.DecodeImportStream), notebooks.WithExport(ipynb.EncodeDocumentStream), notebooks.WithCommentCursor(cursor.NewCommentCodec(key)), notebooks.WithUsers(users), notebooks.WithPDFExport(pdfRenderer, pdf.NewTempBuffer))
 	runtime := sessions.NewService(store, nil, agent).WithRunAll(func(ctx context.Context) (bool, error) {
 		view, readErr := readScope(ctx)
 		if readErr != nil {
@@ -122,12 +126,8 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 		return !found || enabled, nil
 	})
 	worker := sessions.NewWorker(store, control, agent, nil)
-	notebookHandler := notebookdelivery.NewHandler(books)
-	if c.NotebookPDFSocket != "" {
-		notebookHandler.WithPDFExport(pdf.NewRenderer(c.NotebookPDFSocket))
-	}
 	api, err := httptransport.NewWorkspaceRouter(httptransport.WorkspaceHandlers{
-		NotebookHandler: notebookHandler,
+		NotebookHandler: notebookdelivery.NewHandler(books),
 		RuntimeHandler:  sessiondelivery.NewHandler(runtime),
 		Files:           sessiondelivery.NewWorkspaceFileHandler(sessions.NewWorkspaceFiles(store, environmentsrpc.NewFiles(filesv1.NewFilesClient(environments)))),
 	}, verify, c.BFFKey, httpObserver(registry), httpMetrics)

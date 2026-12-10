@@ -36,13 +36,13 @@ func (h *Handler) ExportNotebook(w http.ResponseWriter, r *http.Request) {
 		httperr.Write(w, http.StatusBadRequest, api.ErrorCodeValidationError, "invalid export format")
 		return
 	}
+	if specified && formats[0] == "pdf" {
+		h.exportPDF(w, r, id)
+		return
+	}
 	svc, ok := h.uc.(notebookExporter)
 	if !ok {
 		httperr.Write(w, http.StatusServiceUnavailable, "dependency_unavailable", "notebook export unavailable")
-		return
-	}
-	if specified && formats[0] == "pdf" {
-		h.exportPDF(w, r, id, svc)
 		return
 	}
 	file, err := os.CreateTemp("", "cellestial-ipynb-export-*")

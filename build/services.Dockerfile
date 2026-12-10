@@ -46,7 +46,7 @@ FROM python:3.13-slim-bookworm AS workspace
 LABEL ru.cellestial.notebook-pdf="1"
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
-COPY build/notebook-pdf/requirements.txt ./pdf/requirements.txt
+COPY notebook-pdf/requirements.txt ./pdf/requirements.txt
 RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
     && pip install --no-cache-dir -r ./pdf/requirements.txt \
     && python -m playwright install-deps chromium \
@@ -55,7 +55,7 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
     && useradd --uid 10001 --create-home app \
     && install -d -m 0700 -o app -g app /run/notebook-pdf
 COPY --from=pdf-browser /ms-playwright/chromium_headless_shell-1228 /ms-playwright/chromium_headless_shell-1228
-COPY build/notebook-pdf/render.py build/notebook-pdf/worker.py build/notebook-pdf/seccomp.json ./pdf/
+COPY notebook-pdf/render.py notebook-pdf/worker.py notebook-pdf/seccomp.json ./pdf/
 COPY --from=go-builder /out/migrate ./migrate
 COPY --from=workspace-builder /out/workspace ./workspace
 USER app

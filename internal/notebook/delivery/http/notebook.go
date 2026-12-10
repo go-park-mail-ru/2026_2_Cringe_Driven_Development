@@ -14,9 +14,7 @@ import (
 
 // Handler реализует ручки блокнотов из api.StrictServerInterface.
 type Handler struct {
-	uc          usecase.Usecase
-	pdfRenderer pdfRenderer
-	pdfSlot     chan struct{}
+	uc usecase.Usecase
 }
 
 // NewHandler принимает usecase блокнотов.

@@ -176,7 +176,7 @@ services:
     cap_add: [SYS_CHROOT]
     security_opt:
       - no-new-privileges:true
-      - seccomp:./build/notebook-pdf/seccomp.json
+      - seccomp:./notebook-pdf/seccomp.json
     mem_limit: 1280m
     cpus: 2
     tmpfs:

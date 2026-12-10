@@ -11,27 +11,40 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/pdf"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	"github.com/gorilla/mux"
 )
 
 type exportNotebooks struct {
-	usecase.Usecase
+	usecase.Repository
 	access  error
 	payload string
 }
 
 func (s exportNotebooks) CheckRead(context.Context, int64, int64) error { return s.access }
 
-func (s exportNotebooks) Export(_ context.Context, _, _ int64, out io.Writer) (string, string, error) {
-	payload := s.payload
-	if payload == "" {
-		payload = `{"nbformat":4}`
+func (s exportNotebooks) ExportSnapshot(_ context.Context, _, _ int64, encode func(domain.Document, func(func(domain.Cell) error) error) error) (domain.Notebook, error) {
+	if s.access != nil {
+		return domain.Notebook{}, s.access
 	}
-	_, err := io.WriteString(out, payload)
-	return "Лабораторная", "revision", err
+	err := encode(domain.Document{}, nil)
+	return domain.Notebook{Name: "Лабораторная", Revision: "revision"}, err
+}
+
+func newExportHandler(repo exportNotebooks, renderer pdfTestRenderer) *Handler {
+	encode := func(_ context.Context, out io.Writer, _ domain.Document, _ func(func(domain.Cell) error) error) error {
+		payload := repo.payload
+		if payload == "" {
+			payload = `{"nbformat":4}`
+		}
+		_, err := io.WriteString(out, payload)
+		return err
+	}
+	return NewHandler(usecase.NewNotebookUsecase(repo, nil, nil, usecase.WithExport(encode), usecase.WithPDFExport(renderer, pdf.NewTempBuffer)))
 }
 
 type pdfTestRenderer func(context.Context, string, io.Reader, int64, io.Writer) error
@@ -41,15 +54,18 @@ func (f pdfTestRenderer) Render(ctx context.Context, title string, input io.Read
 }
 
 func exportRequest(h *Handler, query string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, "/notebooks/17/export"+query, nil)
-	req = mux.SetURLVars(req, map[string]string{"id": "17"})
 	response := httptest.NewRecorder()
-	h.ExportNotebook(response, req)
+	h.ExportNotebook(response, notebookExportRequest(query))
 	return response
 }
 
+func notebookExportRequest(query string) *http.Request {
+	req := httptest.NewRequest(http.MethodGet, "/notebooks/17/export"+query, nil)
+	return mux.SetURLVars(req, map[string]string{"id": "17"})
+}
+
 func TestNotebookExportFormats(t *testing.T) {
-	h := NewHandler(exportNotebooks{}).WithPDFExport(pdfTestRenderer(
+	h := newExportHandler(exportNotebooks{},
 		func(_ context.Context, title string, input io.Reader, size int64, output io.Writer) error {
 			data, err := io.ReadAll(input)
 			if err != nil || string(data) != `{"nbformat":4}` || size != int64(len(data)) || title != "Лабораторная" {
@@ -58,7 +74,7 @@ func TestNotebookExportFormats(t *testing.T) {
 			_, err = io.WriteString(output, "%PDF-1.7\n")
 			return err
 		},
-	))
+	)
 	for _, tt := range []struct {
 		query, media, filename, content, etag string
 		status                                int
@@ -91,12 +107,12 @@ func TestNotebookExportFormats(t *testing.T) {
 }
 
 func TestNotebookExportPDFRejectsOversizeInputBeforeRendering(t *testing.T) {
-	h := NewHandler(exportNotebooks{payload: strings.Repeat("x", pdfInputLimit+1)}).WithPDFExport(pdfTestRenderer(
+	h := newExportHandler(exportNotebooks{payload: strings.Repeat("x", (16<<20)+1)},
 		func(context.Context, string, io.Reader, int64, io.Writer) error {
 			t.Fatal("converter invoked for an oversized snapshot")
 			return nil
 		},
-	))
+	)
 	res := exportRequest(h, "?format=pdf")
 	if res.Code != 413 {
 		t.Fatalf("status %d, want 413", res.Code)
@@ -105,7 +121,7 @@ func TestNotebookExportPDFRejectsOversizeInputBeforeRendering(t *testing.T) {
 
 func TestNotebookExportPDFRejectsConcurrentPreparation(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
-	h := NewHandler(exportNotebooks{}).WithPDFExport(pdfTestRenderer(
+	h := newExportHandler(exportNotebooks{},
 		func(ctx context.Context, _ string, _ io.Reader, _ int64, out io.Writer) error {
 			close(started)
 			select {
@@ -116,7 +132,7 @@ func TestNotebookExportPDFRejectsConcurrentPreparation(t *testing.T) {
 				return ctx.Err()
 			}
 		},
-	))
+	)
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- exportRequest(h, "?format=pdf") }()
 	select {
@@ -134,6 +150,49 @@ func TestNotebookExportPDFRejectsConcurrentPreparation(t *testing.T) {
 	}
 }
 
+// slowPDFResponse блокирует передачу тела до сигнала от теста.
+type slowPDFResponse struct {
+	*httptest.ResponseRecorder
+	started chan struct{}
+	release chan struct{}
+}
+
+// Write имитирует клиента, который ещё не принял первый фрагмент PDF.
+func (w *slowPDFResponse) Write(data []byte) (int, error) {
+	close(w.started)
+	<-w.release
+	return w.ResponseRecorder.Write(data)
+}
+
+func TestNotebookExportPDFReleasesPreparationSlotBeforeDownload(t *testing.T) {
+	h := newExportHandler(exportNotebooks{}, func(_ context.Context, _ string, _ io.Reader, _ int64, out io.Writer) error {
+		_, err := io.WriteString(out, "%PDF-1.7")
+		return err
+	})
+	first := &slowPDFResponse{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.ExportNotebook(first, notebookExportRequest("?format=pdf"))
+	}()
+	defer func() {
+		close(first.release)
+		<-done
+	}()
+	select {
+	case <-first.started:
+	case <-done:
+		t.Fatalf("first request ended before download: %d %s", first.Code, first.Body)
+	case <-time.After(5 * time.Second):
+		t.Fatal("first request did not start downloading")
+	}
+
+	second := exportRequest(h, "?format=pdf")
+	if second.Code != http.StatusOK || second.Body.String() != "%PDF-1.7" {
+		t.Fatalf("second export: %d %s", second.Code, second.Body)
+	}
+}
+
 func TestNotebookExportPDFFailures(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
@@ -147,7 +206,7 @@ func TestNotebookExportPDFFailures(t *testing.T) {
 		{"сбой", nil, errors.New("private output"), 500, "internal"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h := NewHandler(exportNotebooks{access: tt.access}).WithPDFExport(pdfTestRenderer(
+			h := newExportHandler(exportNotebooks{access: tt.access},
 				func(_ context.Context, _ string, _ io.Reader, _ int64, output io.Writer) error {
 					if tt.access != nil {
 						t.Fatal("converter invoked for an inaccessible notebook")
@@ -155,7 +214,7 @@ func TestNotebookExportPDFFailures(t *testing.T) {
 					_, _ = io.WriteString(output, "%PDF-partial")
 					return tt.err
 				},
-			))
+			)
 			res := exportRequest(h, "?format=pdf")
 			if res.Code != tt.status || !strings.Contains(res.Body.String(), `"code":"`+tt.code+`"`) ||
 				strings.Contains(res.Body.String(), "%PDF-") || strings.Contains(res.Body.String(), "private output") {

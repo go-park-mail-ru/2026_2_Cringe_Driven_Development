@@ -19,6 +19,9 @@ type NotebookUsecase struct {
 	decodeImport  ImportDecoder
 	decodeStream  ImportStreamDecoder
 	encodeExport  ExportEncoder
+	pdfRenderer   PDFRenderer
+	newPDFBuffer  func() (PDFBuffer, error)
+	pdfSlot       chan struct{}
 }
 
 // Option настраивает зависимости операций блокнота.
