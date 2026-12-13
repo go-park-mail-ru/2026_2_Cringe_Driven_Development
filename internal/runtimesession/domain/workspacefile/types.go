@@ -2,6 +2,7 @@
 package workspacefile
 
 import (
+	"errors"
 	"io"
 
 	"github.com/google/uuid"
@@ -11,6 +12,9 @@ const (
 	ChunkBytes   = 1 << 20
 	MaxFileBytes = 3 << 30
 )
+
+// ErrScopedReplayUnavailable означает, что агент не подтверждает фильтрацию по сокету.
+var ErrScopedReplayUnavailable = errors.New("socket-scoped file replay unavailable")
 
 // Target задаёт проверенную сессию, её файловое поколение и клиента watch.
 type Target struct {

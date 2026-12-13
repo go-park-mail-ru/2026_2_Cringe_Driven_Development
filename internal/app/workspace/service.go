@@ -22,6 +22,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/pdf"
 	notebookpostgres "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/postgres"
 	notebookdelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/delivery/http"
+	notebookevents "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/events"
 	notebooks "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/observability"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/productconfig"
@@ -30,6 +31,7 @@ import (
 	sessiongrpc "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/delivery/grpc"
 	sessiondelivery "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/delivery/http"
 	sessions "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/usecase"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/storage/workspaceevents"
 	httptransport "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/mtls"
@@ -112,7 +114,8 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	pdfExport := notebooks.WithPDFExport(pdfRenderer, func() (notebooks.PDFBuffer, error) {
 		return pdf.NewTempBuffer()
 	})
-	books := notebooks.NewNotebookUsecase(notebookpostgres.NewNotebookRepository(pool), store, cursor.New(key),
+	bookStore := notebookpostgres.NewNotebookRepository(pool)
+	books := notebooks.NewNotebookUsecase(bookStore, store, cursor.New(key),
 		notebooks.WithCellLimit(func(ctx context.Context) (int, error) {
 			settings, readErr := readConfig(ctx)
 			return settings.MaxCells, readErr
@@ -129,10 +132,16 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 		return !found || enabled, nil
 	})
 	worker := sessions.NewWorker(store, control, agent, nil)
+	files := sessions.NewWorkspaceFiles(store, environmentsrpc.NewFiles(filesv1.NewFilesClient(environments)))
+	eventStore := workspaceevents.New(pool)
+	eventService := notebookevents.New(bookStore, store, files, eventStore, key, 15*time.Second)
+	streamContext, stopStreams := context.WithCancel(ctx)
+	defer stopStreams()
 	api, err := httptransport.NewWorkspaceRouter(httptransport.WorkspaceHandlers{
 		NotebookHandler: notebookdelivery.NewHandler(books),
 		RuntimeHandler:  sessiondelivery.NewHandler(runtime),
-		Files:           sessiondelivery.NewWorkspaceFileHandler(sessions.NewWorkspaceFiles(store, environmentsrpc.NewFiles(filesv1.NewFilesClient(environments)))),
+		Files:           sessiondelivery.NewWorkspaceFileHandler(files),
+		Events:          httptransport.NewNotebookEventsHandler(eventService, streamContext, c.HTTPTimeout),
 	}, verify, c.BFFKey, httpObserver(registry), httpMetrics)
 	if err != nil {
 		return err
@@ -146,6 +155,7 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 		ReadTimeout: c.HTTPTimeout, WriteTimeout: c.HTTPTimeout, IdleTimeout: 30 * time.Second,
 		MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0),
 	}
+	httpServer.RegisterOnShutdown(stopStreams)
 	rpcTLS, err := mtls.ServerConfig(c.TLS)
 	if err != nil {
 		return err
@@ -172,7 +182,7 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	}
 	background := []func(context.Context) error{probe, queueMetrics(registry, pool)}
 	if !c.WorkersPaused {
-		background = append(background, worker.Run)
+		background = append(background, worker.Run, maintainNotebookEvents(eventStore, logger))
 	}
 	return lifecycle.Run(ctx, c.ShutdownTimeout, []lifecycle.Endpoint{
 		lifecycle.HTTP(c.HTTPAddr, httpServer), lifecycle.RPC(c.GRPCAddr, rpcServer), lifecycle.HTTP(c.AdminAddr, lifecycle.Admin(ready, registry, httpMetrics)),
@@ -228,6 +238,10 @@ func serving(ctx context.Context, conn *grpc.ClientConn) bool {
 // boundHTTP применяет общий deadline и отдельный бюджет потокового скачивания.
 func boundHTTP(next http.Handler, timeout time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if httptransport.IsNotebookEventsRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		budget := timeout
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/runtime-sessions/") &&
 			strings.Contains(r.URL.Path, "/workspace/transfers/") && strings.HasSuffix(r.URL.Path, "/download") {
@@ -266,4 +280,22 @@ func activeHTTP(reg *prometheus.Registry, next http.Handler) http.Handler {
 		defer active.Dec()
 		next.ServeHTTP(w, r)
 	})
+}
+
+// maintainNotebookEvents ограниченно очищает журналы, переживая временную недоступность БД.
+func maintainNotebookEvents(store *workspaceevents.Store, logger *slog.Logger) func(context.Context) error {
+	return func(ctx context.Context) error {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case now := <-ticker.C:
+				if err := store.Prune(ctx, now.Add(-24*time.Hour)); err != nil && ctx.Err() == nil {
+					logger.Warn("notebook event retention failed")
+				}
+			}
+		}
+	}
 }

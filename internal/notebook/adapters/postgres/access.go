@@ -141,3 +141,16 @@ func notebookAccess(ctx context.Context, q readQuerier, id, ownerID, userID int6
 	}
 	return domain.AccessForRole(ownerID, userID, role), nil
 }
+
+// EventAccess проверяет права подписки одним снимком без чтения содержимого.
+// owner обозначает право на runtime, comments — персональный доступ к комментариям.
+func (r *NotebookRepository) EventAccess(ctx context.Context, id, userID int64, shareToken string) (owner, comments bool, err error) {
+	err = r.db.QueryRow(ctx, `SELECT owner_id=$2, `+readableCondition+`
+		FROM workspace.notebooks WHERE id=$1 AND $2::bigint>0
+		  AND (`+readableCondition+` OR ($3<>'' AND link_token=$3))
+		  AND NOT EXISTS (SELECT 1 FROM workspace.user_guards WHERE user_id=$2 AND deleting)`, id, userID, shareToken).Scan(&owner, &comments)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = usecase.ErrNotebookNotFound
+	}
+	return owner, comments, err
+}
