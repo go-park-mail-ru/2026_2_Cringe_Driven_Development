@@ -18,18 +18,18 @@ func TestWorkspaceEventCommitOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, "SELECT workspace.append_notebook_event(1::smallint,42,0,'comments.changed','first')"); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := pool.Exec(ctx, "SELECT workspace.append_notebook_event(1::smallint,42,0,'comments.changed','second')")
-		done <- err
+		_, appendErr := pool.Exec(ctx, "SELECT workspace.append_notebook_event(1::smallint,42,0,'comments.changed','second')")
+		done <- appendErr
 	}()
 	select {
-	case err := <-done:
-		t.Fatalf("second writer escaped before commit: %v", err)
+	case appendErr := <-done:
+		t.Fatalf("second writer escaped before commit: %v", appendErr)
 	case <-time.After(100 * time.Millisecond):
 	}
 	bounds, err := journal.Position(ctx, key)

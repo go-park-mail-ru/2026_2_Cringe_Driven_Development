@@ -31,7 +31,7 @@ func IsNotebookEventsRequest(r *http.Request) bool {
 }
 
 // NewNotebookEventsHandler отдаёт события Workspace до отмены запроса или shutdown.
-func NewNotebookEventsHandler(service *events.Service, shutdown context.Context, writeTimeout time.Duration) http.Handler {
+func NewNotebookEventsHandler(shutdown context.Context, service *events.Service, writeTimeout time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(mux.Vars(r)["id"], 10, 64)
 		if err != nil || id <= 0 {
@@ -156,7 +156,7 @@ func decodeEventsRequest(w http.ResponseWriter, r *http.Request) (events.Request
 	if raw == nil {
 		return req, invalid
 	}
-	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+	if err := decoder.Decode(new(json.RawMessage)); !errors.Is(err, io.EOF) {
 		if err == nil {
 			err = invalid
 		}

@@ -141,7 +141,7 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 		NotebookHandler: notebookdelivery.NewHandler(books),
 		RuntimeHandler:  sessiondelivery.NewHandler(runtime).WithBilling(store, environmentsrpc.NewBilling(control, agent), key),
 		Files:           sessiondelivery.NewWorkspaceFileHandler(files),
-		Events:          httptransport.NewNotebookEventsHandler(eventService, streamContext, c.HTTPTimeout),
+		Events:          httptransport.NewNotebookEventsHandler(streamContext, eventService, c.HTTPTimeout),
 	}, verify, c.BFFKey, httpObserver(registry), httpMetrics)
 	if err != nil {
 		return err

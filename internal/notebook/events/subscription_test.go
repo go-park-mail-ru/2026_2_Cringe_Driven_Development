@@ -81,9 +81,9 @@ func TestFilesReplayRecoversWithoutSkippingRuntime(t *testing.T) {
 	defer sub.Close()
 	next := func(sub *Subscription, want string) Message {
 		t.Helper()
-		msg, err := sub.Next()
-		if err != nil || msg.Type != want {
-			t.Fatalf("got %+v (%v), want %s", msg, err, want)
+		msg, nextErr := sub.Next()
+		if nextErr != nil || msg.Type != want {
+			t.Fatalf("got %+v (%v), want %s", msg, nextErr, want)
 		}
 		sub.Accept(msg)
 		return msg

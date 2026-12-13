@@ -5,10 +5,10 @@ import "testing"
 func TestCursorContextAndIntegrity(t *testing.T) {
 	service := &Service{key: []byte("workspace-integrity-test-key")}
 	request := Request{NotebookID: 42, UserID: 11, ShareToken: "secret", SocketID: "test-socket"}
-	position := position{Document: 1, Runtime: 18, File: 7}
-	token := service.encode(request, position)
+	want := position{Document: 1, Runtime: 18, File: 7}
+	token := service.encode(request, want)
 	got, ok := service.decode(request, token)
-	if !ok || got != position {
+	if !ok || got != want {
 		t.Fatalf("got %+v, %v", got, ok)
 	}
 	other := request

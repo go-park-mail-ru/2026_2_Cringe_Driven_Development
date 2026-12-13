@@ -55,21 +55,21 @@ func TestNotebookEventsAccessAndResume(t *testing.T) {
 	if err := bookStore.PatchSharing(ctx, id, owner, reader, &role); err != nil {
 		t.Fatal(err)
 	}
-	link, err := bookStore.SetPublicLink(ctx, id, owner, true)
-	if err != nil || link == nil {
-		t.Fatalf("link %v: %v", link, err)
+	link, linkErr := bookStore.SetPublicLink(ctx, id, owner, true)
+	if linkErr != nil || link == nil {
+		t.Fatalf("link %v: %v", link, linkErr)
 	}
 	issuer := security.NewAccessToken([]byte("event-http-integration-key"), time.Minute)
 	key := []byte("event-cursor-integration-key")
 	fileReplay := &notebookEventsFileReplay{started: make(chan uint64, 4), pages: make(chan F.Replay, 1), canceled: make(chan struct{}, 1)}
 	service := events.New(bookStore, runtime, fileReplay, workspaceevents.New(pool), key, 60*time.Millisecond)
-	handler, err := transport.NewWorkspaceRouter(transport.WorkspaceHandlers{
+	handler, routerErr := transport.NewWorkspaceRouter(transport.WorkspaceHandlers{
 		NotebookHandler: nbhttp.NewHandler(nbuc.NewNotebookUsecase(bookStore, runtime, notebookcursor.New(key))),
 		RuntimeHandler:  delivery.NewHandler(UC.NewService(runtime, nil)),
-		Events:          transport.NewNotebookEventsHandler(service, ctx, time.Second),
+		Events:          transport.NewNotebookEventsHandler(ctx, service, time.Second),
 	}, accessVerifier{tokens: issuer}, "event-bff-key", nil)
-	if err != nil {
-		t.Fatal(err)
+	if routerErr != nil {
+		t.Fatal(routerErr)
 	}
 	server := httptest.NewUnstartedServer(boundHTTP(handler, 30*time.Millisecond))
 	server.Config.WriteTimeout = 35 * time.Millisecond
@@ -84,9 +84,9 @@ func TestNotebookEventsAccessAndResume(t *testing.T) {
 			t.Fatal(err)
 		}
 		if user != 0 {
-			token, err := issuer.Issue(useruc.SessionClaims{UserID: user, SessionID: "integration", Version: 1})
-			if err != nil {
-				t.Fatal(err)
+			token, issueErr := issuer.Issue(useruc.SessionClaims{UserID: user, SessionID: "integration", Version: 1})
+			if issueErr != nil {
+				t.Fatal(issueErr)
 			}
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -162,8 +162,8 @@ func TestNotebookEventsAccessAndResume(t *testing.T) {
 	if got := next(shared, "cell.output.changed"); got.CellID != "cell" {
 		t.Fatal(got)
 	}
-	if snapshot, err := bookStore.GetShared(ctx, *link, visitor, false); err != nil || !strings.Contains(string(snapshot.Cells[0].Outputs), "42") {
-		t.Fatalf("snapshot: %+v %v", snapshot, err)
+	if snapshot, readErr := bookStore.GetShared(ctx, *link, visitor, false); readErr != nil || !strings.Contains(string(snapshot.Cells[0].Outputs), "42") {
+		t.Fatalf("snapshot: %+v %v", snapshot, readErr)
 	}
 	next(own, "cell.output.changed")
 
@@ -176,12 +176,12 @@ func TestNotebookEventsAccessAndResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	for {
-		line, err := personal.ReadString('\n')
-		if err == io.EOF {
+		line, readErr := personal.ReadString('\n')
+		if readErr == io.EOF {
 			break
 		}
-		if err != nil || strings.HasPrefix(line, "data: ") {
-			t.Fatalf("revoked stream %q: %v", line, err)
+		if readErr != nil || strings.HasPrefix(line, "data: ") {
+			t.Fatalf("revoked stream %q: %v", line, readErr)
 		}
 	}
 	open(id, reader, fmt.Sprintf(`{"cursor":%q}`, readerCursor), "event-bff-key", 404)
@@ -207,9 +207,9 @@ func TestNotebookEventsAccessAndResume(t *testing.T) {
 	defer restoredResponse.Body.Close()
 	count := 0
 	for count < 2 {
-		line, err := restored.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
+		line, readErr := restored.ReadString('\n')
+		if readErr != nil {
+			t.Fatal(readErr)
 		}
 		if strings.Contains(line, `"type":"runtime.changed"`) && strings.Contains(line, session.ID.String()) {
 			count++
@@ -301,7 +301,7 @@ func TestNotebookJournalMigrationAllowsOldWorkspaceWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err = tx.Exec(ctx, "SET LOCAL ROLE pg_read_all_data"); err != nil {
 		t.Fatal(err)
 	}

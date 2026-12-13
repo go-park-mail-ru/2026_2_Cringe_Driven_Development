@@ -102,19 +102,19 @@ func (s *Subscription) offsets() [3]*int64 {
 }
 
 // Open проверяет доступ и захватывает позиции до первого ответа клиенту.
-func (svc *Service) Open(ctx context.Context, req Request) (*Subscription, error) {
+func (s *Service) Open(ctx context.Context, req Request) (*Subscription, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	s := &Subscription{service: svc, request: req, ctx: ctx, cancel: cancel, heartbeatAt: time.Now().Add(svc.heartbeat)}
-	checkpoint, valid := svc.checkpoint(req, req.Cursor)
-	s.pos = checkpoint.Position
-	owner, comments, err := svc.access.EventAccess(ctx, req.NotebookID, req.UserID, req.ShareToken)
+	sub := &Subscription{service: s, request: req, ctx: ctx, cancel: cancel, heartbeatAt: time.Now().Add(s.heartbeat)}
+	checkpoint, valid := s.checkpoint(req, req.Cursor)
+	sub.pos = checkpoint.Position
+	owner, comments, err := s.access.EventAccess(ctx, req.NotebookID, req.UserID, req.ShareToken)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	s.pos.Owner, s.pos.Comments = owner, comments
-	for i, stream := range s.streams() {
-		offset := s.offsets()[i]
+	sub.pos.Owner, sub.pos.Comments = owner, comments
+	for i, stream := range sub.streams() {
+		offset := sub.offsets()[i]
 		if stream.Kind == J.Runtime && !owner {
 			*offset = 0
 			continue
@@ -122,27 +122,27 @@ func (svc *Service) Open(ctx context.Context, req Request) (*Subscription, error
 		reset := !valid ||
 			stream.Kind == J.Documents && (checkpoint.Position.Comments != comments || checkpoint.Share != sha256.Sum256([]byte(req.ShareToken))) ||
 			stream.Kind == J.Runtime && checkpoint.Position.Owner != owner
-		bounds, err := svc.journal.Position(ctx, stream)
-		if err != nil {
+		bounds, positionErr := s.journal.Position(ctx, stream)
+		if positionErr != nil {
 			cancel()
-			return nil, err
+			return nil, positionErr
 		}
 		if reset || *offset < bounds.Floor || *offset > bounds.Head {
 			*offset = bounds.Head
-			s.pending = true
+			sub.pending = true
 		}
 	}
 	if !valid || checkpoint.Socket != sha256.Sum256([]byte(req.SocketID)) {
-		s.pos.FileSession = ""
-		s.pos.FileReady = false
-		s.pos.File = 0
-		s.pending = true
+		sub.pos.FileSession = ""
+		sub.pos.FileReady = false
+		sub.pos.File = 0
+		sub.pending = true
 	}
-	if err = s.refreshFile(); err != nil {
+	if err = sub.refreshFile(); err != nil {
 		cancel()
 		return nil, err
 	}
-	return s, nil
+	return sub, nil
 }
 
 func (s *Subscription) fileScope() bool { return s.pos.FileReady || s.fileMissing }
@@ -309,7 +309,7 @@ func (s *Subscription) fileMessage(result fileResult) (Message, error) {
 		}
 	}
 	for _, event := range result.page.Events {
-		if event.Type == "resync_required" && event.Resync == false && event.Path == "" && event.Reason == "" {
+		if event.Type == "resync_required" && !event.Resync && event.Path == "" && event.Reason == "" {
 			s.pos.File = result.page.Seq
 			s.pending = true
 			return Message{}, nil
@@ -335,9 +335,9 @@ func (s *Subscription) databaseMessage() (Message, error) {
 		cursor := s.offsets()[index]
 		page, err := s.service.journal.Replay(s.ctx, stream, *cursor)
 		if errors.Is(err, J.ErrHistory) {
-			bounds, err := s.service.journal.Position(s.ctx, stream)
-			if err != nil {
-				return Message{}, err
+			bounds, positionErr := s.service.journal.Position(s.ctx, stream)
+			if positionErr != nil {
+				return Message{}, positionErr
 			}
 			*cursor = bounds.Head
 			s.pending = true
