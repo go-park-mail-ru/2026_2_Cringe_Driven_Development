@@ -76,6 +76,10 @@ class Journal:
             );
             CREATE INDEX IF NOT EXISTS session_events ON events(session_id, seq);
         """)
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(sessions)")}
+        if "stop_started_at" not in columns:
+            with self.db:
+                self.db.execute("ALTER TABLE sessions ADD COLUMN stop_started_at INTEGER")
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(executions)")}
         if "correlation_id" not in columns:
             with self.db:
@@ -182,7 +186,8 @@ class Journal:
         """
         with self.db:
             self.db.execute(
-                "INSERT INTO sessions VALUES (?, ?, 'STARTING', NULL, NULL, ?)",
+                "INSERT INTO sessions(id,language,state,generation,reason,last_activity) "
+                "VALUES (?, ?, 'STARTING', NULL, NULL, ?)",
                 (session_id, language, time.time()),
             )
             self.db.execute("INSERT INTO metadata VALUES ('token', ?)", (token,))
@@ -197,6 +202,14 @@ class Journal:
             raise RuntimeError("STATE_DIR holds several sessions; reprovision the VPS")
         token = self.db.execute("SELECT value FROM metadata WHERE key='token'").fetchone()
         return rows[0]["id"], rows[0]["language"], token[0] if token else ""
+
+    def record_stop_started(self, session_id):
+        """Сохраните первую отметку остановки в микросекундах Unix."""
+        with self.db:
+            self.db.execute(
+                "UPDATE sessions SET stop_started_at=COALESCE(stop_started_at, ?) WHERE id=?",
+                (time.time_ns() // 1000, session_id),
+            )
 
     def session_state(self, session_id, state, reason=None, generation=None):
         """Сохраните переход состояния и событие атомарно.

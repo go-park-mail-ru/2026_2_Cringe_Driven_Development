@@ -2,6 +2,7 @@ package environmentsrpc
 
 import (
 	"context"
+	"time"
 
 	agentv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/agent/v1"
 	pb "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/environments/v1"
@@ -34,8 +35,12 @@ func (a *Agent) Health(ctx context.Context, id uuid.UUID) (D.Health, error) {
 	if h == nil || id == uuid.Nil || h.SessionId != id.String() || h.Language != "python" || h.State == "" {
 		return D.Health{}, D.ErrProtocol
 	}
+	var stopAt time.Time
+	if h.StopStartedAtUnixMicros > 0 {
+		stopAt = time.UnixMicro(h.StopStartedAtUnixMicros).UTC()
+	}
 	return D.Health{
-		SessionID: id, Language: h.Language, State: h.State, Reason: h.Reason,
+		StopStartedAt: stopAt, SessionID: id, Language: h.Language, State: h.State, Reason: h.Reason,
 		Generation: h.Generation, Ready: h.Ready, Draining: h.Draining,
 		ActiveExecutionID: h.ActiveExecutionId, Queued: int(h.Queued),
 	}, nil

@@ -423,6 +423,155 @@ func (x *Operation) GetErrorCode() string {
 	return ""
 }
 
+// ResourcesRequest omits a session for a profile-only lookup.
+type ResourcesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResourcesRequest) Reset() {
+	*x = ResourcesRequest{}
+	mi := &file_cellestial_environments_v1_environments_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResourcesRequest) ProtoMessage() {}
+
+func (x *ResourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cellestial_environments_v1_environments_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResourcesRequest.ProtoReflect.Descriptor instead.
+func (*ResourcesRequest) Descriptor() ([]byte, []int) {
+	return file_cellestial_environments_v1_environments_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ResourcesRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+type ResourcesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Profile       *ResourceSize          `protobuf:"bytes,1,opt,name=profile,proto3" json:"profile,omitempty"`
+	Allocated     *ResourceSize          `protobuf:"bytes,2,opt,name=allocated,proto3" json:"allocated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResourcesResponse) Reset() {
+	*x = ResourcesResponse{}
+	mi := &file_cellestial_environments_v1_environments_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResourcesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResourcesResponse) ProtoMessage() {}
+
+func (x *ResourcesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cellestial_environments_v1_environments_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResourcesResponse.ProtoReflect.Descriptor instead.
+func (*ResourcesResponse) Descriptor() ([]byte, []int) {
+	return file_cellestial_environments_v1_environments_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ResourcesResponse) GetProfile() *ResourceSize {
+	if x != nil {
+		return x.Profile
+	}
+	return nil
+}
+
+func (x *ResourcesResponse) GetAllocated() *ResourceSize {
+	if x != nil {
+		return x.Allocated
+	}
+	return nil
+}
+
+type ResourceSize struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	VcpuCount     int32                  `protobuf:"varint,1,opt,name=vcpu_count,json=vcpuCount,proto3" json:"vcpu_count,omitempty"`
+	MemoryBytes   int64                  `protobuf:"varint,2,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResourceSize) Reset() {
+	*x = ResourceSize{}
+	mi := &file_cellestial_environments_v1_environments_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResourceSize) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResourceSize) ProtoMessage() {}
+
+func (x *ResourceSize) ProtoReflect() protoreflect.Message {
+	mi := &file_cellestial_environments_v1_environments_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResourceSize.ProtoReflect.Descriptor instead.
+func (*ResourceSize) Descriptor() ([]byte, []int) {
+	return file_cellestial_environments_v1_environments_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ResourceSize) GetVcpuCount() int32 {
+	if x != nil {
+		return x.VcpuCount
+	}
+	return 0
+}
+
+func (x *ResourceSize) GetMemoryBytes() int64 {
+	if x != nil {
+		return x.MemoryBytes
+	}
+	return 0
+}
+
 var File_cellestial_environments_v1_environments_proto protoreflect.FileDescriptor
 
 const file_cellestial_environments_v1_environments_proto_rawDesc = "" +
@@ -464,11 +613,22 @@ const file_cellestial_environments_v1_environments_proto_rawDesc = "" +
 	"\x04done\x18\x04 \x01(\bR\x04done\x12+\n" +
 	"\x11cleanup_confirmed\x18\x05 \x01(\bR\x10cleanupConfirmed\x12\x1d\n" +
 	"\n" +
-	"error_code\x18\x06 \x01(\tR\terrorCode2\xa3\x03\n" +
+	"error_code\x18\x06 \x01(\tR\terrorCode\"1\n" +
+	"\x10ResourcesRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"\x9f\x01\n" +
+	"\x11ResourcesResponse\x12B\n" +
+	"\aprofile\x18\x01 \x01(\v2(.cellestial.environments.v1.ResourceSizeR\aprofile\x12F\n" +
+	"\tallocated\x18\x02 \x01(\v2(.cellestial.environments.v1.ResourceSizeR\tallocated\"P\n" +
+	"\fResourceSize\x12\x1d\n" +
+	"\n" +
+	"vcpu_count\x18\x01 \x01(\x05R\tvcpuCount\x12!\n" +
+	"\fmemory_bytes\x18\x02 \x01(\x03R\vmemoryBytes2\x90\x04\n" +
 	"\aControl\x12c\n" +
 	"\rRequestCreate\x12).cellestial.environments.v1.CreateRequest\x1a'.cellestial.environments.v1.Environment\x12i\n" +
 	"\x0eGetEnvironment\x12..cellestial.environments.v1.EnvironmentRequest\x1a'.cellestial.environments.v1.Environment\x12c\n" +
-	"\rRequestDelete\x12).cellestial.environments.v1.DeleteRequest\x1a'.cellestial.environments.v1.Environment\x12c\n" +
+	"\rRequestDelete\x12).cellestial.environments.v1.DeleteRequest\x1a'.cellestial.environments.v1.Environment\x12k\n" +
+	"\fGetResources\x12,.cellestial.environments.v1.ResourcesRequest\x1a-.cellestial.environments.v1.ResourcesResponse\x12c\n" +
 	"\fGetOperation\x12,.cellestial.environments.v1.OperationRequest\x1a%.cellestial.environments.v1.Operation2\xa2\a\n" +
 	"\fSessionAgent\x12J\n" +
 	"\x06Health\x12\x1b.cellestial.agent.v1.Target\x1a#.cellestial.agent.v1.HealthResponse\x12R\n" +
@@ -496,7 +656,7 @@ func file_cellestial_environments_v1_environments_proto_rawDescGZIP() []byte {
 	return file_cellestial_environments_v1_environments_proto_rawDescData
 }
 
-var file_cellestial_environments_v1_environments_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_cellestial_environments_v1_environments_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_cellestial_environments_v1_environments_proto_goTypes = []any{
 	(*CreateRequest)(nil),            // 0: cellestial.environments.v1.CreateRequest
 	(*EnvironmentRequest)(nil),       // 1: cellestial.environments.v1.EnvironmentRequest
@@ -504,52 +664,59 @@ var file_cellestial_environments_v1_environments_proto_goTypes = []any{
 	(*Environment)(nil),              // 3: cellestial.environments.v1.Environment
 	(*OperationRequest)(nil),         // 4: cellestial.environments.v1.OperationRequest
 	(*Operation)(nil),                // 5: cellestial.environments.v1.Operation
-	(*v1.Target)(nil),                // 6: cellestial.agent.v1.Target
-	(*v1.ExecuteRequest)(nil),        // 7: cellestial.agent.v1.ExecuteRequest
-	(*v1.ExecutionRequest)(nil),      // 8: cellestial.agent.v1.ExecutionRequest
-	(*v1.EventsRequest)(nil),         // 9: cellestial.agent.v1.EventsRequest
-	(*v1.StopExecutionsRequest)(nil), // 10: cellestial.agent.v1.StopExecutionsRequest
-	(*v1.HealthResponse)(nil),        // 11: cellestial.agent.v1.HealthResponse
-	(*v1.ResultFrame)(nil),           // 12: cellestial.agent.v1.ResultFrame
-	(*v1.EventFrame)(nil),            // 13: cellestial.agent.v1.EventFrame
-	(*v1.ControlResponse)(nil),       // 14: cellestial.agent.v1.ControlResponse
+	(*ResourcesRequest)(nil),         // 6: cellestial.environments.v1.ResourcesRequest
+	(*ResourcesResponse)(nil),        // 7: cellestial.environments.v1.ResourcesResponse
+	(*ResourceSize)(nil),             // 8: cellestial.environments.v1.ResourceSize
+	(*v1.Target)(nil),                // 9: cellestial.agent.v1.Target
+	(*v1.ExecuteRequest)(nil),        // 10: cellestial.agent.v1.ExecuteRequest
+	(*v1.ExecutionRequest)(nil),      // 11: cellestial.agent.v1.ExecutionRequest
+	(*v1.EventsRequest)(nil),         // 12: cellestial.agent.v1.EventsRequest
+	(*v1.StopExecutionsRequest)(nil), // 13: cellestial.agent.v1.StopExecutionsRequest
+	(*v1.HealthResponse)(nil),        // 14: cellestial.agent.v1.HealthResponse
+	(*v1.ResultFrame)(nil),           // 15: cellestial.agent.v1.ResultFrame
+	(*v1.EventFrame)(nil),            // 16: cellestial.agent.v1.EventFrame
+	(*v1.ControlResponse)(nil),       // 17: cellestial.agent.v1.ControlResponse
 }
 var file_cellestial_environments_v1_environments_proto_depIdxs = []int32{
-	0,  // 0: cellestial.environments.v1.Control.RequestCreate:input_type -> cellestial.environments.v1.CreateRequest
-	1,  // 1: cellestial.environments.v1.Control.GetEnvironment:input_type -> cellestial.environments.v1.EnvironmentRequest
-	2,  // 2: cellestial.environments.v1.Control.RequestDelete:input_type -> cellestial.environments.v1.DeleteRequest
-	4,  // 3: cellestial.environments.v1.Control.GetOperation:input_type -> cellestial.environments.v1.OperationRequest
-	6,  // 4: cellestial.environments.v1.SessionAgent.Health:input_type -> cellestial.agent.v1.Target
-	7,  // 5: cellestial.environments.v1.SessionAgent.Execute:input_type -> cellestial.agent.v1.ExecuteRequest
-	8,  // 6: cellestial.environments.v1.SessionAgent.GetExecution:input_type -> cellestial.agent.v1.ExecutionRequest
-	9,  // 7: cellestial.environments.v1.SessionAgent.ReadEvents:input_type -> cellestial.agent.v1.EventsRequest
-	8,  // 8: cellestial.environments.v1.SessionAgent.InspectVariables:input_type -> cellestial.agent.v1.ExecutionRequest
-	6,  // 9: cellestial.environments.v1.SessionAgent.Activity:input_type -> cellestial.agent.v1.Target
-	6,  // 10: cellestial.environments.v1.SessionAgent.Drain:input_type -> cellestial.agent.v1.Target
-	6,  // 11: cellestial.environments.v1.SessionAgent.Stop:input_type -> cellestial.agent.v1.Target
-	6,  // 12: cellestial.environments.v1.SessionAgent.Interrupt:input_type -> cellestial.agent.v1.Target
-	6,  // 13: cellestial.environments.v1.SessionAgent.Restart:input_type -> cellestial.agent.v1.Target
-	10, // 14: cellestial.environments.v1.SessionAgent.StopExecutions:input_type -> cellestial.agent.v1.StopExecutionsRequest
-	3,  // 15: cellestial.environments.v1.Control.RequestCreate:output_type -> cellestial.environments.v1.Environment
-	3,  // 16: cellestial.environments.v1.Control.GetEnvironment:output_type -> cellestial.environments.v1.Environment
-	3,  // 17: cellestial.environments.v1.Control.RequestDelete:output_type -> cellestial.environments.v1.Environment
-	5,  // 18: cellestial.environments.v1.Control.GetOperation:output_type -> cellestial.environments.v1.Operation
-	11, // 19: cellestial.environments.v1.SessionAgent.Health:output_type -> cellestial.agent.v1.HealthResponse
-	12, // 20: cellestial.environments.v1.SessionAgent.Execute:output_type -> cellestial.agent.v1.ResultFrame
-	12, // 21: cellestial.environments.v1.SessionAgent.GetExecution:output_type -> cellestial.agent.v1.ResultFrame
-	13, // 22: cellestial.environments.v1.SessionAgent.ReadEvents:output_type -> cellestial.agent.v1.EventFrame
-	12, // 23: cellestial.environments.v1.SessionAgent.InspectVariables:output_type -> cellestial.agent.v1.ResultFrame
-	11, // 24: cellestial.environments.v1.SessionAgent.Activity:output_type -> cellestial.agent.v1.HealthResponse
-	11, // 25: cellestial.environments.v1.SessionAgent.Drain:output_type -> cellestial.agent.v1.HealthResponse
-	11, // 26: cellestial.environments.v1.SessionAgent.Stop:output_type -> cellestial.agent.v1.HealthResponse
-	14, // 27: cellestial.environments.v1.SessionAgent.Interrupt:output_type -> cellestial.agent.v1.ControlResponse
-	14, // 28: cellestial.environments.v1.SessionAgent.Restart:output_type -> cellestial.agent.v1.ControlResponse
-	14, // 29: cellestial.environments.v1.SessionAgent.StopExecutions:output_type -> cellestial.agent.v1.ControlResponse
-	15, // [15:30] is the sub-list for method output_type
-	0,  // [0:15] is the sub-list for method input_type
-	0,  // [0:0] is the sub-list for extension type_name
-	0,  // [0:0] is the sub-list for extension extendee
-	0,  // [0:0] is the sub-list for field type_name
+	8,  // 0: cellestial.environments.v1.ResourcesResponse.profile:type_name -> cellestial.environments.v1.ResourceSize
+	8,  // 1: cellestial.environments.v1.ResourcesResponse.allocated:type_name -> cellestial.environments.v1.ResourceSize
+	0,  // 2: cellestial.environments.v1.Control.RequestCreate:input_type -> cellestial.environments.v1.CreateRequest
+	1,  // 3: cellestial.environments.v1.Control.GetEnvironment:input_type -> cellestial.environments.v1.EnvironmentRequest
+	2,  // 4: cellestial.environments.v1.Control.RequestDelete:input_type -> cellestial.environments.v1.DeleteRequest
+	6,  // 5: cellestial.environments.v1.Control.GetResources:input_type -> cellestial.environments.v1.ResourcesRequest
+	4,  // 6: cellestial.environments.v1.Control.GetOperation:input_type -> cellestial.environments.v1.OperationRequest
+	9,  // 7: cellestial.environments.v1.SessionAgent.Health:input_type -> cellestial.agent.v1.Target
+	10, // 8: cellestial.environments.v1.SessionAgent.Execute:input_type -> cellestial.agent.v1.ExecuteRequest
+	11, // 9: cellestial.environments.v1.SessionAgent.GetExecution:input_type -> cellestial.agent.v1.ExecutionRequest
+	12, // 10: cellestial.environments.v1.SessionAgent.ReadEvents:input_type -> cellestial.agent.v1.EventsRequest
+	11, // 11: cellestial.environments.v1.SessionAgent.InspectVariables:input_type -> cellestial.agent.v1.ExecutionRequest
+	9,  // 12: cellestial.environments.v1.SessionAgent.Activity:input_type -> cellestial.agent.v1.Target
+	9,  // 13: cellestial.environments.v1.SessionAgent.Drain:input_type -> cellestial.agent.v1.Target
+	9,  // 14: cellestial.environments.v1.SessionAgent.Stop:input_type -> cellestial.agent.v1.Target
+	9,  // 15: cellestial.environments.v1.SessionAgent.Interrupt:input_type -> cellestial.agent.v1.Target
+	9,  // 16: cellestial.environments.v1.SessionAgent.Restart:input_type -> cellestial.agent.v1.Target
+	13, // 17: cellestial.environments.v1.SessionAgent.StopExecutions:input_type -> cellestial.agent.v1.StopExecutionsRequest
+	3,  // 18: cellestial.environments.v1.Control.RequestCreate:output_type -> cellestial.environments.v1.Environment
+	3,  // 19: cellestial.environments.v1.Control.GetEnvironment:output_type -> cellestial.environments.v1.Environment
+	3,  // 20: cellestial.environments.v1.Control.RequestDelete:output_type -> cellestial.environments.v1.Environment
+	7,  // 21: cellestial.environments.v1.Control.GetResources:output_type -> cellestial.environments.v1.ResourcesResponse
+	5,  // 22: cellestial.environments.v1.Control.GetOperation:output_type -> cellestial.environments.v1.Operation
+	14, // 23: cellestial.environments.v1.SessionAgent.Health:output_type -> cellestial.agent.v1.HealthResponse
+	15, // 24: cellestial.environments.v1.SessionAgent.Execute:output_type -> cellestial.agent.v1.ResultFrame
+	15, // 25: cellestial.environments.v1.SessionAgent.GetExecution:output_type -> cellestial.agent.v1.ResultFrame
+	16, // 26: cellestial.environments.v1.SessionAgent.ReadEvents:output_type -> cellestial.agent.v1.EventFrame
+	15, // 27: cellestial.environments.v1.SessionAgent.InspectVariables:output_type -> cellestial.agent.v1.ResultFrame
+	14, // 28: cellestial.environments.v1.SessionAgent.Activity:output_type -> cellestial.agent.v1.HealthResponse
+	14, // 29: cellestial.environments.v1.SessionAgent.Drain:output_type -> cellestial.agent.v1.HealthResponse
+	14, // 30: cellestial.environments.v1.SessionAgent.Stop:output_type -> cellestial.agent.v1.HealthResponse
+	17, // 31: cellestial.environments.v1.SessionAgent.Interrupt:output_type -> cellestial.agent.v1.ControlResponse
+	17, // 32: cellestial.environments.v1.SessionAgent.Restart:output_type -> cellestial.agent.v1.ControlResponse
+	17, // 33: cellestial.environments.v1.SessionAgent.StopExecutions:output_type -> cellestial.agent.v1.ControlResponse
+	18, // [18:34] is the sub-list for method output_type
+	2,  // [2:18] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_cellestial_environments_v1_environments_proto_init() }
@@ -563,7 +730,7 @@ func file_cellestial_environments_v1_environments_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cellestial_environments_v1_environments_proto_rawDesc), len(file_cellestial_environments_v1_environments_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

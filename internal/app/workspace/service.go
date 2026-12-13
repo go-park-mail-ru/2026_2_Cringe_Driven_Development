@@ -139,7 +139,7 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	defer stopStreams()
 	api, err := httptransport.NewWorkspaceRouter(httptransport.WorkspaceHandlers{
 		NotebookHandler: notebookdelivery.NewHandler(books),
-		RuntimeHandler:  sessiondelivery.NewHandler(runtime),
+		RuntimeHandler:  sessiondelivery.NewHandler(runtime).WithBilling(store, environmentsrpc.NewBilling(control, agent), key),
 		Files:           sessiondelivery.NewWorkspaceFileHandler(files),
 		Events:          httptransport.NewNotebookEventsHandler(eventService, streamContext, c.HTTPTimeout),
 	}, verify, c.BFFKey, httpObserver(registry), httpMetrics)

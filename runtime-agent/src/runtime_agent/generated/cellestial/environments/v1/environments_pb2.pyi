@@ -1,7 +1,8 @@
 from runtime_agent.generated.cellestial.agent.v1 import agent_pb2 as _agent_pb2
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
-from typing import ClassVar as _ClassVar, Optional as _Optional
+from collections.abc import Mapping as _Mapping
+from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
@@ -74,3 +75,25 @@ class Operation(_message.Message):
     cleanup_confirmed: bool
     error_code: str
     def __init__(self, operation_id: _Optional[str] = ..., session_id: _Optional[str] = ..., state: _Optional[str] = ..., done: bool = ..., cleanup_confirmed: bool = ..., error_code: _Optional[str] = ...) -> None: ...
+
+class ResourcesRequest(_message.Message):
+    __slots__ = ("session_id",)
+    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    session_id: str
+    def __init__(self, session_id: _Optional[str] = ...) -> None: ...
+
+class ResourcesResponse(_message.Message):
+    __slots__ = ("profile", "allocated")
+    PROFILE_FIELD_NUMBER: _ClassVar[int]
+    ALLOCATED_FIELD_NUMBER: _ClassVar[int]
+    profile: ResourceSize
+    allocated: ResourceSize
+    def __init__(self, profile: _Optional[_Union[ResourceSize, _Mapping]] = ..., allocated: _Optional[_Union[ResourceSize, _Mapping]] = ...) -> None: ...
+
+class ResourceSize(_message.Message):
+    __slots__ = ("vcpu_count", "memory_bytes")
+    VCPU_COUNT_FIELD_NUMBER: _ClassVar[int]
+    MEMORY_BYTES_FIELD_NUMBER: _ClassVar[int]
+    vcpu_count: int
+    memory_bytes: int
+    def __init__(self, vcpu_count: _Optional[int] = ..., memory_bytes: _Optional[int] = ...) -> None: ...

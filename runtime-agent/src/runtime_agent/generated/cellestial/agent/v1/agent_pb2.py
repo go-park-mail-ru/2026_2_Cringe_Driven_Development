@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from runtime_agent.generated.cellestial.common.v1 import error_pb2 as cellestial_dot_common_dot_v1_dot_error__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1f\x63\x65llestial/agent/v1/agent.proto\x12\x13\x63\x65llestial.agent.v1\x1a cellestial/common/v1/error.proto\"U\n\x06Target\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\t\x12\r\n\x05\x66\x65nce\x18\x03 \x01(\x04\x12\x14\n\x0coperation_id\x18\x04 \x01(\t\"N\n\rAssignRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\x10\n\x08language\x18\x02 \x01(\t\"\xd4\x01\n\x0eHealthResponse\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x10\n\x08language\x18\x02 \x01(\t\x12\r\n\x05state\x18\x03 \x01(\t\x12\x0e\n\x06reason\x18\x04 \x01(\t\x12\x12\n\ngeneration\x18\x05 \x01(\t\x12\r\n\x05ready\x18\x06 \x01(\x08\x12\x10\n\x08\x64raining\x18\x07 \x01(\x08\x12 \n\x13\x61\x63tive_execution_id\x18\x08 \x01(\tH\x00\x88\x01\x01\x12\x0e\n\x06queued\x18\t \x01(\rB\x16\n\x14_active_execution_id\"z\n\x0e\x45xecuteRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\x14\n\x0c\x65xecution_id\x18\x02 \x01(\t\x12\x0c\n\x04\x63ode\x18\x03 \x01(\t\x12\x17\n\x0ftimeout_seconds\x18\x04 \x01(\x01\"U\n\x10\x45xecutionRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\x14\n\x0c\x65xecution_id\x18\x02 \x01(\t\"[\n\x15StopExecutionsRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\x15\n\rexecution_ids\x18\x02 \x03(\t\"7\n\x0f\x43ontrolResponse\x12\x12\n\ngeneration\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\"j\n\x0f\x45xecutionHeader\x12\x14\n\x0c\x65xecution_id\x18\x01 \x01(\t\x12\r\n\x05state\x18\x02 \x01(\t\x12\x32\n\x06object\x18\x03 \x01(\x0b\x32\".cellestial.common.v1.ObjectHeader\"\'\n\x10\x45xecutionPayload\x12\x13\n\x0bresult_json\x18\x01 \x01(\x0c\"\xb2\x01\n\x0bResultFrame\x12\x36\n\x06header\x18\x01 \x01(\x0b\x32$.cellestial.agent.v1.ExecutionHeaderH\x00\x12\x32\n\x05\x63hunk\x18\x02 \x01(\x0b\x32!.cellestial.common.v1.ObjectChunkH\x00\x12.\n\x03\x65nd\x18\x03 \x01(\x0b\x32\x1f.cellestial.common.v1.ObjectEndH\x00\x42\x07\n\x05\x66rame\"r\n\rEventsRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\r\n\x05\x61\x66ter\x18\x02 \x01(\x03\x12\x12\n\nmax_events\x18\x03 \x01(\r\x12\x11\n\tmax_bytes\x18\x04 \x01(\r\"\x86\x02\n\x0b\x45ventHeader\x12\x0b\n\x03seq\x18\x01 \x01(\x03\x12\x12\n\nsession_id\x18\x02 \x01(\t\x12\x14\n\x0c\x65xecution_id\x18\x03 \x01(\t\x12\x0c\n\x04kind\x18\x04 \x01(\t\x12\r\n\x05state\x18\x05 \x01(\t\x12\x0e\n\x06reason\x18\x06 \x01(\t\x12\x12\n\ngeneration\x18\x07 \x01(\t\x12\x0f\n\x07\x63hannel\x18\x08 \x01(\t\x12\x15\n\rparent_msg_id\x18\t \x01(\t\x12\x10\n\x08msg_type\x18\n \x01(\t\x12\x11\n\ttimestamp\x18\x0b \x01(\x01\x12\x32\n\x06object\x18\x0c \x01(\x0b\x32\".cellestial.common.v1.ObjectHeader\"a\n\x0c\x45ventPayload\x12\x14\n\x0c\x63ontent_json\x18\x01 \x01(\x0c\x12\x15\n\rmetadata_json\x18\x02 \x01(\x0c\x12\x13\n\x0bresult_json\x18\x03 \x01(\x0c\x12\x0f\n\x07\x62uffers\x18\x04 \x03(\t\"2\n\x0c\x45ventPageEnd\x12\x10\n\x08next_seq\x18\x01 \x01(\x03\x12\x10\n\x08has_more\x18\x02 \x01(\x08\"\xe4\x01\n\nEventFrame\x12\x32\n\x06header\x18\x01 \x01(\x0b\x32 .cellestial.agent.v1.EventHeaderH\x00\x12\x32\n\x05\x63hunk\x18\x02 \x01(\x0b\x32!.cellestial.common.v1.ObjectChunkH\x00\x12.\n\x03\x65nd\x18\x03 \x01(\x0b\x32\x1f.cellestial.common.v1.ObjectEndH\x00\x12\x35\n\x08page_end\x18\x04 \x01(\x0b\x32!.cellestial.agent.v1.EventPageEndH\x00\x42\x07\n\x05\x66rame2\xf0\x07\n\x07\x43ontrol\x12Q\n\x06\x41ssign\x12\".cellestial.agent.v1.AssignRequest\x1a#.cellestial.agent.v1.HealthResponse\x12J\n\x06Health\x12\x1b.cellestial.agent.v1.Target\x1a#.cellestial.agent.v1.HealthResponse\x12R\n\x07\x45xecute\x12#.cellestial.agent.v1.ExecuteRequest\x1a .cellestial.agent.v1.ResultFrame0\x01\x12Y\n\x0cGetExecution\x12%.cellestial.agent.v1.ExecutionRequest\x1a .cellestial.agent.v1.ResultFrame0\x01\x12S\n\nReadEvents\x12\".cellestial.agent.v1.EventsRequest\x1a\x1f.cellestial.agent.v1.EventFrame0\x01\x12]\n\x10InspectVariables\x12%.cellestial.agent.v1.ExecutionRequest\x1a .cellestial.agent.v1.ResultFrame0\x01\x12L\n\x08\x41\x63tivity\x12\x1b.cellestial.agent.v1.Target\x1a#.cellestial.agent.v1.HealthResponse\x12I\n\x05\x44rain\x12\x1b.cellestial.agent.v1.Target\x1a#.cellestial.agent.v1.HealthResponse\x12H\n\x04Stop\x12\x1b.cellestial.agent.v1.Target\x1a#.cellestial.agent.v1.HealthResponse\x12N\n\tInterrupt\x12\x1b.cellestial.agent.v1.Target\x1a$.cellestial.agent.v1.ControlResponse\x12L\n\x07Restart\x12\x1b.cellestial.agent.v1.Target\x1a$.cellestial.agent.v1.ControlResponse\x12\x62\n\x0eStopExecutions\x12*.cellestial.agent.v1.StopExecutionsRequest\x1a$.cellestial.agent.v1.ControlResponseB]Z[github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/agent/v1;agentv1b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1f\x63\x65llestial/agent/v1/agent.proto\x12\x13\x63\x65llestial.agent.v1\x1a cellestial/common/v1/error.proto\"v\n\x06Target\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\t\x12\r\n\x05\x66\x65nce\x18\x03 \x01(\x04\x12\x1f\n\x17include_workspace_usage\x18\x05 \x01(\x08\x12\x14\n\x0coperation_id\x18\x04 \x01(\t\"N\n\rAssignRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\x10\n\x08language\x18\x02 \x01(\t\"\xfb\x02\n\x0eHealthResponse\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x10\n\x08language\x18\x02 \x01(\t\x12\r\n\x05state\x18\x03 \x01(\t\x12\x0e\n\x06reason\x18\x04 \x01(\t\x12\x12\n\ngeneration\x18\x05 \x01(\t\x12\r\n\x05ready\x18\x06 \x01(\x08\x12\x10\n\x08\x64raining\x18\x07 \x01(\x08\x12 \n\x13\x61\x63tive_execution_id\x18\x08 \x01(\tH\x00\x88\x01\x01\x12\x0e\n\x06queued\x18\t \x01(\r\x12#\n\x1bstop_started_at_unix_micros\x18\n \x01(\x03\x12!\n\x14workspace_used_bytes\x18\x0b \x01(\x03H\x01\x88\x01\x01\x12&\n\x19workspace_available_bytes\x18\x0c \x01(\x03H\x02\x88\x01\x01\x42\x16\n\x14_active_execution_idB\x17\n\x15_workspace_used_bytesB\x1c\n\x1a_workspace_available_bytes\"z\n\x0e\x45xecuteRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\x14\n\x0c\x65xecution_id\x18\x02 \x01(\t\x12\x0c\n\x04\x63ode\x18\x03 \x01(\t\x12\x17\n\x0ftimeout_seconds\x18\x04 \x01(\x01\"U\n\x10\x45xecutionRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\x14\n\x0c\x65xecution_id\x18\x02 \x01(\t\"[\n\x15StopExecutionsRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\x15\n\rexecution_ids\x18\x02 \x03(\t\"7\n\x0f\x43ontrolResponse\x12\x12\n\ngeneration\x18\x01 \x01(\t\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x02 \x01(\x08\"j\n\x0f\x45xecutionHeader\x12\x14\n\x0c\x65xecution_id\x18\x01 \x01(\t\x12\r\n\x05state\x18\x02 \x01(\t\x12\x32\n\x06object\x18\x03 \x01(\x0b\x32\".cellestial.common.v1.ObjectHeader\"\'\n\x10\x45xecutionPayload\x12\x13\n\x0bresult_json\x18\x01 \x01(\x0c\"\xb2\x01\n\x0bResultFrame\x12\x36\n\x06header\x18\x01 \x01(\x0b\x32$.cellestial.agent.v1.ExecutionHeaderH\x00\x12\x32\n\x05\x63hunk\x18\x02 \x01(\x0b\x32!.cellestial.common.v1.ObjectChunkH\x00\x12.\n\x03\x65nd\x18\x03 \x01(\x0b\x32\x1f.cellestial.common.v1.ObjectEndH\x00\x42\x07\n\x05\x66rame\"r\n\rEventsRequest\x12+\n\x06target\x18\x01 \x01(\x0b\x32\x1b.cellestial.agent.v1.Target\x12\r\n\x05\x61\x66ter\x18\x02 \x01(\x03\x12\x12\n\nmax_events\x18\x03 \x01(\r\x12\x11\n\tmax_bytes\x18\x04 \x01(\r\"\x86\x02\n\x0b\x45ventHeader\x12\x0b\n\x03seq\x18\x01 \x01(\x03\x12\x12\n\nsession_id\x18\x02 \x01(\t\x12\x14\n\x0c\x65xecution_id\x18\x03 \x01(\t\x12\x0c\n\x04kind\x18\x04 \x01(\t\x12\r\n\x05state\x18\x05 \x01(\t\x12\x0e\n\x06reason\x18\x06 \x01(\t\x12\x12\n\ngeneration\x18\x07 \x01(\t\x12\x0f\n\x07\x63hannel\x18\x08 \x01(\t\x12\x15\n\rparent_msg_id\x18\t \x01(\t\x12\x10\n\x08msg_type\x18\n \x01(\t\x12\x11\n\ttimestamp\x18\x0b \x01(\x01\x12\x32\n\x06object\x18\x0c \x01(\x0b\x32\".cellestial.common.v1.ObjectHeader\"a\n\x0c\x45ventPayload\x12\x14\n\x0c\x63ontent_json\x18\x01 \x01(\x0c\x12\x15\n\rmetadata_json\x18\x02 \x01(\x0c\x12\x13\n\x0bresult_json\x18\x03 \x01(\x0c\x12\x0f\n\x07\x62uffers\x18\x04 \x03(\t\"2\n\x0c\x45ventPageEnd\x12\x10\n\x08next_seq\x18\x01 \x01(\x03\x12\x10\n\x08has_more\x18\x02 \x01(\x08\"\xe4\x01\n\nEventFrame\x12\x32\n\x06header\x18\x01 \x01(\x0b\x32 .cellestial.agent.v1.EventHeaderH\x00\x12\x32\n\x05\x63hunk\x18\x02 \x01(\x0b\x32!.cellestial.common.v1.ObjectChunkH\x00\x12.\n\x03\x65nd\x18\x03 \x01(\x0b\x32\x1f.cellestial.common.v1.ObjectEndH\x00\x12\x35\n\x08page_end\x18\x04 \x01(\x0b\x32!.cellestial.agent.v1.EventPageEndH\x00\x42\x07\n\x05\x66rame2\xf0\x07\n\x07\x43ontrol\x12Q\n\x06\x41ssign\x12\".cellestial.agent.v1.AssignRequest\x1a#.cellestial.agent.v1.HealthResponse\x12J\n\x06Health\x12\x1b.cellestial.agent.v1.Target\x1a#.cellestial.agent.v1.HealthResponse\x12R\n\x07\x45xecute\x12#.cellestial.agent.v1.ExecuteRequest\x1a .cellestial.agent.v1.ResultFrame0\x01\x12Y\n\x0cGetExecution\x12%.cellestial.agent.v1.ExecutionRequest\x1a .cellestial.agent.v1.ResultFrame0\x01\x12S\n\nReadEvents\x12\".cellestial.agent.v1.EventsRequest\x1a\x1f.cellestial.agent.v1.EventFrame0\x01\x12]\n\x10InspectVariables\x12%.cellestial.agent.v1.ExecutionRequest\x1a .cellestial.agent.v1.ResultFrame0\x01\x12L\n\x08\x41\x63tivity\x12\x1b.cellestial.agent.v1.Target\x1a#.cellestial.agent.v1.HealthResponse\x12I\n\x05\x44rain\x12\x1b.cellestial.agent.v1.Target\x1a#.cellestial.agent.v1.HealthResponse\x12H\n\x04Stop\x12\x1b.cellestial.agent.v1.Target\x1a#.cellestial.agent.v1.HealthResponse\x12N\n\tInterrupt\x12\x1b.cellestial.agent.v1.Target\x1a$.cellestial.agent.v1.ControlResponse\x12L\n\x07Restart\x12\x1b.cellestial.agent.v1.Target\x1a$.cellestial.agent.v1.ControlResponse\x12\x62\n\x0eStopExecutions\x12*.cellestial.agent.v1.StopExecutionsRequest\x1a$.cellestial.agent.v1.ControlResponseB]Z[github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/agent/v1;agentv1b\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,35 +34,35 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'Z[github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/agent/v1;agentv1'
   _globals['_TARGET']._serialized_start=90
-  _globals['_TARGET']._serialized_end=175
-  _globals['_ASSIGNREQUEST']._serialized_start=177
-  _globals['_ASSIGNREQUEST']._serialized_end=255
-  _globals['_HEALTHRESPONSE']._serialized_start=258
-  _globals['_HEALTHRESPONSE']._serialized_end=470
-  _globals['_EXECUTEREQUEST']._serialized_start=472
-  _globals['_EXECUTEREQUEST']._serialized_end=594
-  _globals['_EXECUTIONREQUEST']._serialized_start=596
-  _globals['_EXECUTIONREQUEST']._serialized_end=681
-  _globals['_STOPEXECUTIONSREQUEST']._serialized_start=683
-  _globals['_STOPEXECUTIONSREQUEST']._serialized_end=774
-  _globals['_CONTROLRESPONSE']._serialized_start=776
-  _globals['_CONTROLRESPONSE']._serialized_end=831
-  _globals['_EXECUTIONHEADER']._serialized_start=833
-  _globals['_EXECUTIONHEADER']._serialized_end=939
-  _globals['_EXECUTIONPAYLOAD']._serialized_start=941
-  _globals['_EXECUTIONPAYLOAD']._serialized_end=980
-  _globals['_RESULTFRAME']._serialized_start=983
-  _globals['_RESULTFRAME']._serialized_end=1161
-  _globals['_EVENTSREQUEST']._serialized_start=1163
-  _globals['_EVENTSREQUEST']._serialized_end=1277
-  _globals['_EVENTHEADER']._serialized_start=1280
-  _globals['_EVENTHEADER']._serialized_end=1542
-  _globals['_EVENTPAYLOAD']._serialized_start=1544
-  _globals['_EVENTPAYLOAD']._serialized_end=1641
-  _globals['_EVENTPAGEEND']._serialized_start=1643
-  _globals['_EVENTPAGEEND']._serialized_end=1693
-  _globals['_EVENTFRAME']._serialized_start=1696
-  _globals['_EVENTFRAME']._serialized_end=1924
-  _globals['_CONTROL']._serialized_start=1927
-  _globals['_CONTROL']._serialized_end=2935
+  _globals['_TARGET']._serialized_end=208
+  _globals['_ASSIGNREQUEST']._serialized_start=210
+  _globals['_ASSIGNREQUEST']._serialized_end=288
+  _globals['_HEALTHRESPONSE']._serialized_start=291
+  _globals['_HEALTHRESPONSE']._serialized_end=670
+  _globals['_EXECUTEREQUEST']._serialized_start=672
+  _globals['_EXECUTEREQUEST']._serialized_end=794
+  _globals['_EXECUTIONREQUEST']._serialized_start=796
+  _globals['_EXECUTIONREQUEST']._serialized_end=881
+  _globals['_STOPEXECUTIONSREQUEST']._serialized_start=883
+  _globals['_STOPEXECUTIONSREQUEST']._serialized_end=974
+  _globals['_CONTROLRESPONSE']._serialized_start=976
+  _globals['_CONTROLRESPONSE']._serialized_end=1031
+  _globals['_EXECUTIONHEADER']._serialized_start=1033
+  _globals['_EXECUTIONHEADER']._serialized_end=1139
+  _globals['_EXECUTIONPAYLOAD']._serialized_start=1141
+  _globals['_EXECUTIONPAYLOAD']._serialized_end=1180
+  _globals['_RESULTFRAME']._serialized_start=1183
+  _globals['_RESULTFRAME']._serialized_end=1361
+  _globals['_EVENTSREQUEST']._serialized_start=1363
+  _globals['_EVENTSREQUEST']._serialized_end=1477
+  _globals['_EVENTHEADER']._serialized_start=1480
+  _globals['_EVENTHEADER']._serialized_end=1742
+  _globals['_EVENTPAYLOAD']._serialized_start=1744
+  _globals['_EVENTPAYLOAD']._serialized_end=1841
+  _globals['_EVENTPAGEEND']._serialized_start=1843
+  _globals['_EVENTPAGEEND']._serialized_end=1893
+  _globals['_EVENTFRAME']._serialized_start=1896
+  _globals['_EVENTFRAME']._serialized_end=2124
+  _globals['_CONTROL']._serialized_start=2127
+  _globals['_CONTROL']._serialized_end=3135
 # @@protoc_insertion_point(module_scope)

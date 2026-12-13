@@ -1,8 +1,10 @@
 """Преобразуйте Protobuf в существующие kernel/session usecase и обратно."""
 
+import asyncio
 import hashlib
 import json
 import secrets
+from contextlib import suppress
 from uuid import UUID
 
 import grpc
@@ -34,6 +36,7 @@ def health(snapshot):
         ready=snapshot.get("ready", False),
         draining=snapshot.get("draining", False),
         queued=snapshot.get("queued", 0),
+        stop_started_at_unix_micros=snapshot.get("stop_started_at") or 0,
     )
     if snapshot.get("active_execution_id") is not None:
         value.active_execution_id = snapshot["active_execution_id"]
@@ -121,7 +124,14 @@ class Control(rpc.ControlServicer):
     async def Health(self, request, context):
         """Разрешите только health/assign до назначения; не продлевайте idle пользователя."""
         await self.binding.target(request, context, health_only=True)
-        return health(self.agent.snapshot())
+        reply = health(self.agent.snapshot())
+        workspace = self.agent.workspace
+        if request.include_workspace_usage and reply.ready and workspace is not None:
+            with suppress(OSError):
+                quota = await asyncio.to_thread(workspace.transfers.quota)
+                reply.workspace_used_bytes = quota["used_bytes"]
+                reply.workspace_available_bytes = quota["available_bytes"]
+        return reply
 
     async def Execute(self, request, context):
         """Сохраните команду до ACK; потеря ответа не меняет execution fingerprint."""

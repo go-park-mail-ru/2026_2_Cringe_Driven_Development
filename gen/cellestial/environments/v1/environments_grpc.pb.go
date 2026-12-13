@@ -23,6 +23,7 @@ const (
 	Control_RequestCreate_FullMethodName  = "/cellestial.environments.v1.Control/RequestCreate"
 	Control_GetEnvironment_FullMethodName = "/cellestial.environments.v1.Control/GetEnvironment"
 	Control_RequestDelete_FullMethodName  = "/cellestial.environments.v1.Control/RequestDelete"
+	Control_GetResources_FullMethodName   = "/cellestial.environments.v1.Control/GetResources"
 	Control_GetOperation_FullMethodName   = "/cellestial.environments.v1.Control/GetOperation"
 )
 
@@ -35,6 +36,7 @@ type ControlClient interface {
 	RequestCreate(ctx context.Context, in *CreateRequest, opts ...grpc.CallOption) (*Environment, error)
 	GetEnvironment(ctx context.Context, in *EnvironmentRequest, opts ...grpc.CallOption) (*Environment, error)
 	RequestDelete(ctx context.Context, in *DeleteRequest, opts ...grpc.CallOption) (*Environment, error)
+	GetResources(ctx context.Context, in *ResourcesRequest, opts ...grpc.CallOption) (*ResourcesResponse, error)
 	GetOperation(ctx context.Context, in *OperationRequest, opts ...grpc.CallOption) (*Operation, error)
 }
 
@@ -76,6 +78,16 @@ func (c *controlClient) RequestDelete(ctx context.Context, in *DeleteRequest, op
 	return out, nil
 }
 
+func (c *controlClient) GetResources(ctx context.Context, in *ResourcesRequest, opts ...grpc.CallOption) (*ResourcesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResourcesResponse)
+	err := c.cc.Invoke(ctx, Control_GetResources_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controlClient) GetOperation(ctx context.Context, in *OperationRequest, opts ...grpc.CallOption) (*Operation, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Operation)
@@ -95,6 +107,7 @@ type ControlServer interface {
 	RequestCreate(context.Context, *CreateRequest) (*Environment, error)
 	GetEnvironment(context.Context, *EnvironmentRequest) (*Environment, error)
 	RequestDelete(context.Context, *DeleteRequest) (*Environment, error)
+	GetResources(context.Context, *ResourcesRequest) (*ResourcesResponse, error)
 	GetOperation(context.Context, *OperationRequest) (*Operation, error)
 	mustEmbedUnimplementedControlServer()
 }
@@ -114,6 +127,9 @@ func (UnimplementedControlServer) GetEnvironment(context.Context, *EnvironmentRe
 }
 func (UnimplementedControlServer) RequestDelete(context.Context, *DeleteRequest) (*Environment, error) {
 	return nil, status.Error(codes.Unimplemented, "method RequestDelete not implemented")
+}
+func (UnimplementedControlServer) GetResources(context.Context, *ResourcesRequest) (*ResourcesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetResources not implemented")
 }
 func (UnimplementedControlServer) GetOperation(context.Context, *OperationRequest) (*Operation, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetOperation not implemented")
@@ -193,6 +209,24 @@ func _Control_RequestDelete_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Control_GetResources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResourcesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServer).GetResources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Control_GetResources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServer).GetResources(ctx, req.(*ResourcesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Control_GetOperation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(OperationRequest)
 	if err := dec(in); err != nil {
@@ -229,6 +263,10 @@ var Control_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RequestDelete",
 			Handler:    _Control_RequestDelete_Handler,
+		},
+		{
+			MethodName: "GetResources",
+			Handler:    _Control_GetResources_Handler,
 		},
 		{
 			MethodName: "GetOperation",

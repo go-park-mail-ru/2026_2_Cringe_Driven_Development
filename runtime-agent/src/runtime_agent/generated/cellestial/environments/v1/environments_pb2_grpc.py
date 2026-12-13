@@ -51,6 +51,11 @@ class ControlStub(object):
                 request_serializer=cellestial_dot_environments_dot_v1_dot_environments__pb2.DeleteRequest.SerializeToString,
                 response_deserializer=cellestial_dot_environments_dot_v1_dot_environments__pb2.Environment.FromString,
                 _registered_method=True)
+        self.GetResources = channel.unary_unary(
+                '/cellestial.environments.v1.Control/GetResources',
+                request_serializer=cellestial_dot_environments_dot_v1_dot_environments__pb2.ResourcesRequest.SerializeToString,
+                response_deserializer=cellestial_dot_environments_dot_v1_dot_environments__pb2.ResourcesResponse.FromString,
+                _registered_method=True)
         self.GetOperation = channel.unary_unary(
                 '/cellestial.environments.v1.Control/GetOperation',
                 request_serializer=cellestial_dot_environments_dot_v1_dot_environments__pb2.OperationRequest.SerializeToString,
@@ -80,6 +85,12 @@ class ControlServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetResources(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetOperation(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -103,6 +114,11 @@ def add_ControlServicer_to_server(servicer, server):
                     servicer.RequestDelete,
                     request_deserializer=cellestial_dot_environments_dot_v1_dot_environments__pb2.DeleteRequest.FromString,
                     response_serializer=cellestial_dot_environments_dot_v1_dot_environments__pb2.Environment.SerializeToString,
+            ),
+            'GetResources': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetResources,
+                    request_deserializer=cellestial_dot_environments_dot_v1_dot_environments__pb2.ResourcesRequest.FromString,
+                    response_serializer=cellestial_dot_environments_dot_v1_dot_environments__pb2.ResourcesResponse.SerializeToString,
             ),
             'GetOperation': grpc.unary_unary_rpc_method_handler(
                     servicer.GetOperation,
@@ -192,6 +208,33 @@ class Control(object):
             '/cellestial.environments.v1.Control/RequestDelete',
             cellestial_dot_environments_dot_v1_dot_environments__pb2.DeleteRequest.SerializeToString,
             cellestial_dot_environments_dot_v1_dot_environments__pb2.Environment.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetResources(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/cellestial.environments.v1.Control/GetResources',
+            cellestial_dot_environments_dot_v1_dot_environments__pb2.ResourcesRequest.SerializeToString,
+            cellestial_dot_environments_dot_v1_dot_environments__pb2.ResourcesResponse.FromString,
             options,
             channel_credentials,
             insecure,

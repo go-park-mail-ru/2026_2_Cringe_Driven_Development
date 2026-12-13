@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	notebookusecase "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/storage/workspaceguard"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -19,6 +21,9 @@ func (s *Store) CommitEvents(ctx context.Context, l domain.Lease, batch []domain
 		return e
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if _, e = workspaceguard.Lock(ctx, tx, l.Session.OwnerID); e != nil {
+		return e
+	}
 	var raw []byte
 	var valid bool
 	e = tx.QueryRow(ctx, "SELECT data,lease_version=$2 AND lease_until>now() FROM workspace.runtime_sessions WHERE id=$1 FOR UPDATE", l.Session.ID, l.Version).Scan(&raw, &valid)
@@ -67,10 +72,13 @@ func (s *Store) CommitEvents(ctx context.Context, l domain.Lease, batch []domain
 			return e
 		}
 		v.AgentSeq = ev.Seq
-		if ev.Kind == "session_state" && (ev.State == "STOPPED" || ev.State == "FAILED") {
+		if v.State != domain.Stopping && v.State.Active() && ev.Kind == "session_state" && (ev.State == "STOPPED" || ev.State == "FAILED") {
 			v.State = domain.Stopping
 			v.Stage = "stopping"
-			v.Reason = ev.Reason
+			v.Reason = domain.RuntimeStopReason(ev.Reason)
+			if ev.Timestamp > 0 {
+				v.ObservedStopAt = time.UnixMicro(int64(ev.Timestamp * 1e6)).UTC()
+			}
 		}
 		if ev.Generation != "" {
 			v.Generation = ev.Generation
@@ -84,6 +92,11 @@ func (s *Store) CommitEvents(ctx context.Context, l domain.Lease, batch []domain
 			if e = updateDisplays(ctx, tx, ev); e != nil {
 				return e
 			}
+		}
+	}
+	if v.State == domain.Stopping {
+		if e = recordUsage(ctx, tx, &v); e != nil {
+			return e
 		}
 	}
 	b, e := encodeSession(v)

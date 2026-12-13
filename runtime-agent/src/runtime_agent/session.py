@@ -449,6 +449,7 @@ class Session:
         async with self.lock:
             if self.closed:
                 return
+            self.journal.record_stop_started(self.id)
             self.ready = False
             self.draining = True
             tasks = [

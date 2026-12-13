@@ -50,10 +50,13 @@ type Usecase interface {
 }
 
 // Handler переводит пользовательские HTTP-запросы в сценарии runtime и собирает ответы по контракту spec/openapi.json.
-type Handler struct{ uc Usecase }
+type Handler struct {
+	uc      Usecase
+	billing *billing
+}
 
 // NewHandler подключает сценарии runtime-сессий к сгенерированному HTTP-интерфейсу.
-func NewHandler(uc Usecase) *Handler { return &Handler{uc} }
+func NewHandler(uc Usecase) *Handler { return &Handler{uc: uc} }
 
 // owner извлекает ID пользователя из контекста, ранее проверенного middleware авторизации.
 func owner(ctx context.Context) int64 { id, _ := principal.UserIDFromContext(ctx); return id }
@@ -126,6 +129,8 @@ func failureFor(err error) (*failure, error) {
 		status, code, message = 400, "validation_error", "Invalid runtime request"
 	case errors.Is(err, D.ErrNotFound):
 		status, code, message = 404, "not_found", "Runtime not found"
+	case errors.Is(err, D.ErrQuotaExhausted):
+		status, code, message = 409, "runtime_quota_exhausted", "Runtime time quota exhausted"
 	case errors.Is(err, D.ErrConflict):
 		status, code, message = 409, "conflict", "Runtime conflict"
 	case errors.Is(err, D.ErrQueueFull):

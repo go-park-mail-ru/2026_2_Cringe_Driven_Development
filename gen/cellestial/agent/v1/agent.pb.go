@@ -24,13 +24,14 @@ const (
 
 // Target проверяется против назначения агента; меньший fence отвергается.
 type Target struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Generation    string                 `protobuf:"bytes,2,opt,name=generation,proto3" json:"generation,omitempty"`
-	Fence         uint64                 `protobuf:"varint,3,opt,name=fence,proto3" json:"fence,omitempty"`
-	OperationId   string                 `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	SessionId             string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Generation            string                 `protobuf:"bytes,2,opt,name=generation,proto3" json:"generation,omitempty"`
+	Fence                 uint64                 `protobuf:"varint,3,opt,name=fence,proto3" json:"fence,omitempty"`
+	IncludeWorkspaceUsage bool                   `protobuf:"varint,5,opt,name=include_workspace_usage,json=includeWorkspaceUsage,proto3" json:"include_workspace_usage,omitempty"`
+	OperationId           string                 `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Target) Reset() {
@@ -82,6 +83,13 @@ func (x *Target) GetFence() uint64 {
 		return x.Fence
 	}
 	return 0
+}
+
+func (x *Target) GetIncludeWorkspaceUsage() bool {
+	if x != nil {
+		return x.IncludeWorkspaceUsage
+	}
+	return false
 }
 
 func (x *Target) GetOperationId() string {
@@ -144,18 +152,21 @@ func (x *AssignRequest) GetLanguage() string {
 }
 
 type HealthResponse struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	SessionId         string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Language          string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
-	State             string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
-	Reason            string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
-	Generation        string                 `protobuf:"bytes,5,opt,name=generation,proto3" json:"generation,omitempty"`
-	Ready             bool                   `protobuf:"varint,6,opt,name=ready,proto3" json:"ready,omitempty"`
-	Draining          bool                   `protobuf:"varint,7,opt,name=draining,proto3" json:"draining,omitempty"`
-	ActiveExecutionId *string                `protobuf:"bytes,8,opt,name=active_execution_id,json=activeExecutionId,proto3,oneof" json:"active_execution_id,omitempty"`
-	Queued            uint32                 `protobuf:"varint,9,opt,name=queued,proto3" json:"queued,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	SessionId               string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Language                string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
+	State                   string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	Reason                  string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Generation              string                 `protobuf:"bytes,5,opt,name=generation,proto3" json:"generation,omitempty"`
+	Ready                   bool                   `protobuf:"varint,6,opt,name=ready,proto3" json:"ready,omitempty"`
+	Draining                bool                   `protobuf:"varint,7,opt,name=draining,proto3" json:"draining,omitempty"`
+	ActiveExecutionId       *string                `protobuf:"bytes,8,opt,name=active_execution_id,json=activeExecutionId,proto3,oneof" json:"active_execution_id,omitempty"`
+	Queued                  uint32                 `protobuf:"varint,9,opt,name=queued,proto3" json:"queued,omitempty"`
+	StopStartedAtUnixMicros int64                  `protobuf:"varint,10,opt,name=stop_started_at_unix_micros,json=stopStartedAtUnixMicros,proto3" json:"stop_started_at_unix_micros,omitempty"`
+	WorkspaceUsedBytes      *int64                 `protobuf:"varint,11,opt,name=workspace_used_bytes,json=workspaceUsedBytes,proto3,oneof" json:"workspace_used_bytes,omitempty"`
+	WorkspaceAvailableBytes *int64                 `protobuf:"varint,12,opt,name=workspace_available_bytes,json=workspaceAvailableBytes,proto3,oneof" json:"workspace_available_bytes,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *HealthResponse) Reset() {
@@ -247,6 +258,27 @@ func (x *HealthResponse) GetActiveExecutionId() string {
 func (x *HealthResponse) GetQueued() uint32 {
 	if x != nil {
 		return x.Queued
+	}
+	return 0
+}
+
+func (x *HealthResponse) GetStopStartedAtUnixMicros() int64 {
+	if x != nil {
+		return x.StopStartedAtUnixMicros
+	}
+	return 0
+}
+
+func (x *HealthResponse) GetWorkspaceUsedBytes() int64 {
+	if x != nil && x.WorkspaceUsedBytes != nil {
+		return *x.WorkspaceUsedBytes
+	}
+	return 0
+}
+
+func (x *HealthResponse) GetWorkspaceAvailableBytes() int64 {
+	if x != nil && x.WorkspaceAvailableBytes != nil {
+		return *x.WorkspaceAvailableBytes
 	}
 	return 0
 }
@@ -1117,18 +1149,19 @@ var File_cellestial_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_cellestial_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1fcellestial/agent/v1/agent.proto\x12\x13cellestial.agent.v1\x1a cellestial/common/v1/error.proto\"\x80\x01\n" +
+	"\x1fcellestial/agent/v1/agent.proto\x12\x13cellestial.agent.v1\x1a cellestial/common/v1/error.proto\"\xb8\x01\n" +
 	"\x06Target\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x02 \x01(\tR\n" +
 	"generation\x12\x14\n" +
-	"\x05fence\x18\x03 \x01(\x04R\x05fence\x12!\n" +
+	"\x05fence\x18\x03 \x01(\x04R\x05fence\x126\n" +
+	"\x17include_workspace_usage\x18\x05 \x01(\bR\x15includeWorkspaceUsage\x12!\n" +
 	"\foperation_id\x18\x04 \x01(\tR\voperationId\"`\n" +
 	"\rAssignRequest\x123\n" +
 	"\x06target\x18\x01 \x01(\v2\x1b.cellestial.agent.v1.TargetR\x06target\x12\x1a\n" +
-	"\blanguage\x18\x02 \x01(\tR\blanguage\"\xb0\x02\n" +
+	"\blanguage\x18\x02 \x01(\tR\blanguage\"\x9d\x04\n" +
 	"\x0eHealthResponse\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1a\n" +
@@ -1141,8 +1174,14 @@ const file_cellestial_agent_v1_agent_proto_rawDesc = "" +
 	"\x05ready\x18\x06 \x01(\bR\x05ready\x12\x1a\n" +
 	"\bdraining\x18\a \x01(\bR\bdraining\x123\n" +
 	"\x13active_execution_id\x18\b \x01(\tH\x00R\x11activeExecutionId\x88\x01\x01\x12\x16\n" +
-	"\x06queued\x18\t \x01(\rR\x06queuedB\x16\n" +
-	"\x14_active_execution_id\"\xa5\x01\n" +
+	"\x06queued\x18\t \x01(\rR\x06queued\x12<\n" +
+	"\x1bstop_started_at_unix_micros\x18\n" +
+	" \x01(\x03R\x17stopStartedAtUnixMicros\x125\n" +
+	"\x14workspace_used_bytes\x18\v \x01(\x03H\x01R\x12workspaceUsedBytes\x88\x01\x01\x12?\n" +
+	"\x19workspace_available_bytes\x18\f \x01(\x03H\x02R\x17workspaceAvailableBytes\x88\x01\x01B\x16\n" +
+	"\x14_active_execution_idB\x17\n" +
+	"\x15_workspace_used_bytesB\x1c\n" +
+	"\x1a_workspace_available_bytes\"\xa5\x01\n" +
 	"\x0eExecuteRequest\x123\n" +
 	"\x06target\x18\x01 \x01(\v2\x1b.cellestial.agent.v1.TargetR\x06target\x12!\n" +
 	"\fexecution_id\x18\x02 \x01(\tR\vexecutionId\x12\x12\n" +

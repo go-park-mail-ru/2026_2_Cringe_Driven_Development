@@ -66,6 +66,12 @@ func (w *Worker) Step(parent context.Context, l D.Lease) error {
 	defer cancel()
 	v := l.Session
 	if v.StopOperation != "" && v.State == D.Ready {
+		if err := w.enforceQuota(ctx, l); err != nil {
+			if errors.Is(err, errQuotaTransition) {
+				return nil
+			}
+			return err
+		}
 		return NewService(w.store, w.now, w.agent).stopExecutions(ctx, v.OwnerID, v.ID, true)
 	}
 	v.NextCheck = w.now().Add(2 * time.Second)
@@ -85,10 +91,38 @@ func (w *Worker) Step(parent context.Context, l D.Lease) error {
 	default:
 		return D.ErrProtocol
 	}
+	if errors.Is(err, errQuotaTransition) {
+		return nil
+	}
 	if err != nil {
+		if (l.Session.State == D.Ready || l.Session.State == D.Reconnecting) && !errors.Is(err, D.ErrLeaseLost) {
+			if quotaErr := w.enforceQuota(ctx, l); quotaErr != nil {
+				if errors.Is(quotaErr, errQuotaTransition) {
+					return nil
+				}
+				return quotaErr
+			}
+		}
 		return err
 	}
 	return w.store.Save(ctx, l, v)
+}
+
+var errQuotaTransition = errors.New("quota stop committed")
+
+// enforceQuota завершает обработку lease, если хранилище уже записало остановку.
+func (w *Worker) enforceQuota(ctx context.Context, l D.Lease) error {
+	store, ok := w.store.(interface {
+		EnforceQuota(context.Context, D.Lease) (bool, error)
+	})
+	if !ok {
+		return nil
+	}
+	stopped, err := store.EnforceQuota(ctx, l)
+	if stopped {
+		return errQuotaTransition
+	}
+	return err
 }
 
 // sessionContext возвращает сохранённый контекст работы с устойчивым fallback для прежних записей.
@@ -102,19 +136,14 @@ func sessionContext(parent context.Context, session D.Session) context.Context {
 
 // reason пропускает только известные безопасные коды причин, скрывая внутренние ошибки сервисов.
 func reason(code string) string {
-	switch code {
-	case "requested", "idle_timeout", "kernel_died", "agent_unreachable", "protocol_error", "environment_failed", "environment_lost", "capacity_exceeded", "startup_timeout":
-		return code
-	default:
-		return "kernel_died"
-	}
+	return D.RuntimeStopReason(code)
 }
 
 // finish выбирает конечное состояние пользовательской сессии независимо от оставшейся очистки облака.
 func (w *Worker) finish(v *D.Session) {
 	v.State = D.Failed
 	v.Stage = "failed"
-	if v.Reason == "requested" || v.Reason == "idle_timeout" {
+	if v.Reason == "requested" || v.Reason == "idle_timeout" || v.Reason == D.QuotaExhausted {
 		v.State = D.Stopped
 		v.Stage = "stopped"
 	}
@@ -200,6 +229,7 @@ func (w *Worker) provision(ctx context.Context, l D.Lease, v *D.Session) error {
 		case h.State == "STOPPED" || h.State == "FAILED":
 			v.State = D.Stopping
 			v.Reason = reason(h.Reason)
+			v.ObservedStopAt = h.StopStartedAt
 			v.AgentStarted = true
 		default:
 			return w.connectionFailure(v, D.ErrUnavailable)
@@ -263,7 +293,7 @@ func (w *Worker) collect(ctx context.Context, l D.Lease, v *D.Session) (bool, er
 			if ev.Generation != "" {
 				v.Generation = ev.Generation
 			}
-			if ev.Kind == "session_state" && (ev.State == "STOPPED" || ev.State == "FAILED") {
+			if v.State != D.Stopping && ev.Kind == "session_state" && (ev.State == "STOPPED" || ev.State == "FAILED") {
 				v.State = D.Stopping
 				v.Stage = "stopping"
 				v.Reason = reason(ev.Reason)
@@ -334,10 +364,16 @@ func (w *Worker) ready(ctx context.Context, l D.Lease, v *D.Session) error {
 		v.State = D.Stopping
 		v.Stage = "stopping"
 		v.Reason = reason(h.Reason)
+		v.ObservedStopAt = h.StopStartedAt
 		return nil
 	}
 	if !h.Ready {
 		return w.connectionFailure(v, D.ErrUnavailable)
+	}
+	// Проверяем автономную остановку агента до квоты, чтобы после простоя worker
+	// не списать время между фактической остановкой и обнаруженным дедлайном.
+	if err = w.enforceQuota(ctx, l); err != nil {
+		return err
 	}
 	if h.Generation != "" {
 		v.Generation = h.Generation
