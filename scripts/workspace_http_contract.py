@@ -1,4 +1,4 @@
-"""Дополнения к HTTP-контракту Workspace для внутренних файловых маршрутов."""
+"""Дополнения к HTTP-контракту для потоковых маршрутов Workspace."""
 
 import json
 from pathlib import Path
@@ -23,6 +23,123 @@ def parameter(name, kind, schema, required=True):
 
 def body(schema, media="application/json"):
     return {"required": True, "content": {media: {"schema": schema}}}
+
+
+def notebook_events_operation(schemas, file_event):
+    """Опишите запрос подписки и JSON внутри поля SSE data."""
+    identifier = {"type": "integer", "format": "int64", "minimum": 1}
+    text = {"type": "string", "minLength": 1}
+    cursor = {**text, "description": "Непрозрачная позиция после сообщения. Передаётся без изменений."}
+    schemas["WorkspaceNotebookEventsRequest"] = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "shareToken": {
+                **schema_ref("PublicLinkToken"),
+                "writeOnly": True,
+                "description": "Токен действующей ссылки на блокнот из пути запроса. Значение исключается из логов.",
+            },
+            "socketId": {
+                **text,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9._-]+$",
+                "description": "Идентификатор уже зарегистрированной файловой подписки текущего runtime.",
+            },
+            "cursor": cursor,
+        },
+        "examples": [{}],
+    }
+
+    def event(kind, description, fields):
+        properties = {
+            "type": {"type": "string", "const": kind},
+            "notebookId": identifier,
+            "cursor": cursor,
+            **fields,
+        }
+        return {
+            "type": "object",
+            "description": description,
+            "additionalProperties": False,
+            "required": list(properties),
+            "properties": properties,
+        }
+
+    session = {"sessionId": {"type": "string", "format": "uuid"}}
+    cell = {"cellId": text}
+    message = {"oneOf": [
+        event("cell.output.changed", "Изменился сохранённый результат ячейки.", cell),
+        event("comments.changed", "Изменилась ветка комментариев. Добавление и удаление меняют счётчик.", cell),
+        event("runtime.changed", "Изменилась сессия владельца, её очередь или исполнение.", session),
+        event("files.changed", "Появились файловые события для указанной подписки.", {
+            **session,
+            "events": {"type": "array", "minItems": 1, "items": schema_ref(file_event)},
+            "seq": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "description": "Позиция после просмотренной страницы файлового журнала. Элементы сохраняют собственный seq.",
+            },
+        }),
+        event("slot.changed", "Изменился личный слот текущего пользователя.", {}),
+        event("resync_required", "Нужно перечитать разрешённые снимки.", {
+            "scopes": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": True,
+                "items": {"type": "string", "enum": ["document", "comments", "runtime", "files", "slot"]},
+            },
+        }),
+    ]}
+
+    stream = response("Поток событий блокнота.", {"type": "string"}, "text/event-stream", ("Cache-Control",))
+    stream["headers"]["Cache-Control"]["schema"]["const"] = "no-store"
+    stream["content"]["text/event-stream"].update({
+        "x-sse-data-schema": message,
+        "example": (
+            'data: {"type":"resync_required","notebookId":42,"scopes":["document","comments"],'
+            '"cursor":"position-a"}\n\n'
+            'data: {"type":"cell.output.changed","notebookId":42,"cellId":"abc","cursor":"position-b"}\n\n'
+            ": heartbeat\n\n"
+        ),
+    })
+    error = schema_ref("Error")
+    return {
+        "operationId": "subscribeNotebookEvents",
+        "summary": "Подписка на события блокнота",
+        "description": (
+            "BFF передаёт Accept: text/event-stream. Для первой подписки можно передать {}. "
+            "Каждое уведомление содержит одну строку data: с JSON и завершается пустой строкой. "
+            "Каждые 15 секунд без уведомлений Workspace отправляет комментарий SSE : heartbeat и пустую строку. "
+            "При открытии без курсора или утрате истории приходит resync_required с доступными областями "
+            "и курсором. При действующем курсоре возвращаются пропущенные уведомления, разрешённые "
+            "текущими правами. Позиции журналов исполнения и файлов независимы. "
+            "Владелец с доступом к файлам при потере указанной регистрации получает resync_required "
+            "с областью files. Посетитель только по действующей ссылке читает документ без комментариев. "
+            "События runtime и файлов доступны владельцу runtime, слот относится к текущему пользователю "
+            "и может измениться из другого блокнота. После полного отзыва доступа поток закрывается, "
+            "а новый запрос без действующего доступа получает 404. При отмене HTTP-запроса "
+            "Workspace освобождает ресурсы подписки."
+        ),
+        "tags": ["notebooks"],
+        "security": [{"bearerAuth": []}],
+        "parameters": [
+            parameter("id", "path", identifier),
+            parameter("X-BFF-Key", "header", text),
+        ],
+        "requestBody": body(schema_ref("WorkspaceNotebookEventsRequest")),
+        "responses": {
+            "200": stream,
+            "400": response("Неверный ID блокнота или тело подписки", error),
+            "401": response("Отсутствует или недействителен Bearer", error),
+            "403": response("Ключ BFF не прошёл проверку", error),
+            "404": response("Блокнот не найден или недоступен", error),
+            "413": response("Тело подписки превышает 16 КиБ", error),
+            "500": response("Не удалось открыть подписку", error),
+            "503": response("Источник событий недоступен", error),
+            "504": response("Истёк срок подготовки подписки", error),
+        },
+    }
 
 
 def relay_paths(source):
@@ -111,6 +228,7 @@ def relay_paths(source):
     export_format["description"] = "Пустое, повторное или неизвестное значение даёт 400."
     prefix = "/runtime-sessions/{id}/workspace/"
     return {
+        "/notebooks/{id}/events": {"post": notebook_events_operation(schemas, names["event"])},
         "/notebooks/{id}/export": {"get": {
             "operationId": "exportNotebook",
             "summary": "Скачивание сохранённого блокнота как IPYNB или PDF",

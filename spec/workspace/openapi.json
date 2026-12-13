@@ -6387,6 +6387,364 @@
         ]
       }
     },
+    "/notebooks/{id}/events": {
+      "post": {
+        "operationId": "subscribeNotebookEvents",
+        "summary": "Подписка на события блокнота",
+        "description": "BFF передаёт Accept: text/event-stream. Для первой подписки можно передать {}. Каждое уведомление содержит одну строку data: с JSON и завершается пустой строкой. Каждые 15 секунд без уведомлений Workspace отправляет комментарий SSE : heartbeat и пустую строку. При открытии без курсора или утрате истории приходит resync_required с доступными областями и курсором. При действующем курсоре возвращаются пропущенные уведомления, разрешённые текущими правами. Позиции журналов исполнения и файлов независимы. Владелец с доступом к файлам при потере указанной регистрации получает resync_required с областью files. Посетитель только по действующей ссылке читает документ без комментариев. События runtime и файлов доступны владельцу runtime, слот относится к текущему пользователю и может измениться из другого блокнота. После полного отзыва доступа поток закрывается, а новый запрос без действующего доступа получает 404. При отмене HTTP-запроса Workspace освобождает ресурсы подписки.",
+        "tags": [
+          "notebooks"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceNotebookEventsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Поток событий блокнота.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-sse-data-schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "description": "Изменился сохранённый результат ячейки.",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "notebookId",
+                        "cursor",
+                        "cellId"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "cell.output.changed"
+                        },
+                        "notebookId": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        },
+                        "cursor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Непрозрачная позиция после сообщения. Передаётся без изменений."
+                        },
+                        "cellId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "Изменилась ветка комментариев. Добавление и удаление меняют счётчик.",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "notebookId",
+                        "cursor",
+                        "cellId"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "comments.changed"
+                        },
+                        "notebookId": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        },
+                        "cursor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Непрозрачная позиция после сообщения. Передаётся без изменений."
+                        },
+                        "cellId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "Изменилась сессия владельца, её очередь или исполнение.",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "notebookId",
+                        "cursor",
+                        "sessionId"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "runtime.changed"
+                        },
+                        "notebookId": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        },
+                        "cursor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Непрозрачная позиция после сообщения. Передаётся без изменений."
+                        },
+                        "sessionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "Появились файловые события для указанной подписки.",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "notebookId",
+                        "cursor",
+                        "sessionId",
+                        "events",
+                        "seq"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "files.changed"
+                        },
+                        "notebookId": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        },
+                        "cursor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Непрозрачная позиция после сообщения. Передаётся без изменений."
+                        },
+                        "sessionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "events": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "$ref": "#/components/schemas/WorkspaceFileEvent"
+                          }
+                        },
+                        "seq": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0,
+                          "description": "Позиция после просмотренной страницы файлового журнала. Элементы сохраняют собственный seq."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "Изменился личный слот текущего пользователя.",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "notebookId",
+                        "cursor"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "slot.changed"
+                        },
+                        "notebookId": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        },
+                        "cursor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Непрозрачная позиция после сообщения. Передаётся без изменений."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "Нужно перечитать разрешённые снимки.",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "notebookId",
+                        "cursor",
+                        "scopes"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "resync_required"
+                        },
+                        "notebookId": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        },
+                        "cursor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Непрозрачная позиция после сообщения. Передаётся без изменений."
+                        },
+                        "scopes": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "document",
+                              "comments",
+                              "runtime",
+                              "files",
+                              "slot"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": "data: {\"type\":\"resync_required\",\"notebookId\":42,\"scopes\":[\"document\",\"comments\"],\"cursor\":\"position-a\"}\n\ndata: {\"type\":\"cell.output.changed\",\"notebookId\":42,\"cellId\":\"abc\",\"cursor\":\"position-b\"}\n\n: heartbeat\n\n"
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Неверный ID блокнота или тело подписки",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Отсутствует или недействителен Bearer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Ключ BFF не прошёл проверку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Блокнот не найден или недоступен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Тело подписки превышает 16 КиБ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Не удалось открыть подписку",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Источник событий недоступен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Истёк срок подготовки подписки",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/notebooks/{id}/export": {
       "get": {
         "operationId": "exportNotebook",
@@ -10458,6 +10816,32 @@
           "error"
         ],
         "additionalProperties": false
+      },
+      "WorkspaceNotebookEventsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "shareToken": {
+            "$ref": "#/components/schemas/PublicLinkToken",
+            "writeOnly": true,
+            "description": "Токен действующей ссылки на блокнот из пути запроса. Значение исключается из логов."
+          },
+          "socketId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "description": "Идентификатор уже зарегистрированной файловой подписки текущего runtime."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Непрозрачная позиция после сообщения. Передаётся без изменений."
+          }
+        },
+        "examples": [
+          {}
+        ]
       }
     },
     "responses": {
