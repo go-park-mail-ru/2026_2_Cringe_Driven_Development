@@ -120,7 +120,8 @@ func (s *Store) Start(ctx context.Context, v domain.Session) (domain.Session, er
 		return v, e
 	}
 	var notebookID int64
-	e = tx.QueryRow(ctx, "SELECT id FROM workspace.notebooks WHERE id=$1 AND owner_id=$2 FOR UPDATE", v.NotebookID, v.OwnerID).Scan(&notebookID)
+	var title string
+	e = tx.QueryRow(ctx, "SELECT id,name FROM workspace.notebooks WHERE id=$1 AND owner_id=$2 FOR UPDATE", v.NotebookID, v.OwnerID).Scan(&notebookID, &title)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return v, domain.ErrNotFound
 	}
@@ -137,12 +138,47 @@ func (s *Store) Start(ctx context.Context, v domain.Session) (domain.Session, er
 	if !errors.Is(e, domain.ErrNotFound) {
 		return v, e
 	}
-	active, err := readSession(tx.QueryRow(ctx, "SELECT data FROM workspace.runtime_sessions WHERE id=$1", guard.ActiveSessionID))
-	if err == nil {
-		return v, &domain.ActiveSessionError{Session: active}
+	now, e := databaseTime(ctx, tx)
+	if e != nil {
+		return v, e
 	}
-	if !errors.Is(err, domain.ErrNotFound) {
-		return v, err
+	p, e := periodAt(ctx, tx, v.OwnerID, now)
+	if e != nil {
+		return v, e
+	}
+	used, e := usedBefore(ctx, tx, v.OwnerID, p, now, uuid.Nil)
+	if e != nil {
+		return v, e
+	}
+	if used >= p.Limit {
+		return v, domain.ErrQuotaExhausted
+	}
+	if guard.ActiveSessionID != nil {
+		var ready *time.Time
+		e = tx.QueryRow(ctx, `SELECT ready_at FROM workspace.runtime_usage WHERE session_id=$1 AND ended_at IS NULL`, guard.ActiveSessionID).Scan(&ready)
+		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+			return v, e
+		}
+		if ready != nil {
+			deadline, deadlineErr := quotaDeadline(ctx, tx, v.OwnerID, *guard.ActiveSessionID, *ready, now)
+			if deadlineErr != nil {
+				return v, deadlineErr
+			}
+			if !deadline.After(now) {
+				return v, domain.ErrQuotaExhausted
+			}
+		}
+		active, readErr := readSession(tx.QueryRow(ctx, "SELECT data FROM workspace.runtime_sessions WHERE id=$1", guard.ActiveSessionID))
+		if readErr == nil {
+			return v, &domain.ActiveSessionError{Session: active}
+		}
+		if !errors.Is(readErr, domain.ErrNotFound) {
+			return v, readErr
+		}
+	}
+	if _, e = tx.Exec(ctx, `INSERT INTO workspace.runtime_usage(session_id,owner_id,notebook_id,notebook_title,started_at)
+ VALUES($1,$2,$3,$4,$5)`, v.ID, v.OwnerID, notebookID, title, now); e != nil {
+		return v, e
 	}
 	b, e := encodeSession(v)
 	if e != nil {
@@ -232,9 +268,17 @@ func (s *Store) save(ctx context.Context, l domain.Lease, v domain.Session, rele
 	if _, e = workspaceguard.Lock(ctx, tx, v.OwnerID); e != nil {
 		return e
 	}
+	if e = s.saveLocked(ctx, tx, l, v, release); e != nil {
+		return e
+	}
+	return tx.Commit(ctx)
+}
+
+// saveLocked сохраняет переход под уже захваченной блокировкой пользователя.
+func (s *Store) saveLocked(ctx context.Context, tx pgx.Tx, l domain.Lease, v domain.Session, release bool) error {
 	var raw []byte
 	var ok bool
-	e = tx.QueryRow(ctx, "SELECT data,lease_version=$2 AND lease_until>now() FROM workspace.runtime_sessions WHERE id=$1 FOR UPDATE", v.ID, l.Version).Scan(&raw, &ok)
+	e := tx.QueryRow(ctx, "SELECT data,lease_version=$2 AND lease_until>now() FROM workspace.runtime_sessions WHERE id=$1 FOR UPDATE", v.ID, l.Version).Scan(&raw, &ok)
 	if e != nil {
 		return e
 	}
@@ -249,7 +293,13 @@ func (s *Store) save(ctx context.Context, l domain.Lease, v domain.Session, rele
 	v.AgentSeq = current.AgentSeq
 	v.PublicSeq = current.PublicSeq
 	if current.AgentSeq > l.Session.AgentSeq {
+		if current.State == domain.Stopping && v.State.Active() {
+			v.State, v.Stage, v.Reason = current.State, current.Stage, current.Reason
+		}
 		v.Generation = current.Generation
+	}
+	if e = recordUsage(ctx, tx, &v); e != nil {
+		return e
 	}
 	if current.State != v.State || current.Stage != v.Stage || current.Reason != v.Reason || current.CleanupError != v.CleanupError {
 		v.PublicSeq++
@@ -276,7 +326,7 @@ func (s *Store) save(ctx context.Context, l domain.Lease, v domain.Session, rele
 			return e
 		}
 	}
-	return tx.Commit(ctx)
+	return nil
 }
 
 // Mutate атомарно меняет принадлежащую пользователю сессию и отменяет устаревшее владение фоновой задачей.
@@ -295,6 +345,11 @@ func (s *Store) Mutate(ctx context.Context, owner int64, id uuid.UUID, fn func(*
 	}
 	if e = fn(&v); e != nil {
 		return e
+	}
+	if v.State == domain.Stopping || !v.State.Active() {
+		if e = recordUsage(ctx, tx, &v); e != nil {
+			return e
+		}
 	}
 	b, e := encodeSession(v)
 	if e != nil {

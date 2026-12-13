@@ -21,6 +21,10 @@
     {
       "name": "runtime-sessions",
       "description": "Сессии выполнения кода и ядро."
+    },
+    {
+      "name": "billing",
+      "description": "Тариф и расход времени окружения текущего пользователя."
     }
   ],
   "paths": {
@@ -4317,7 +4321,7 @@
       "post": {
         "summary": "Запустить runtime-сессию блокнота",
         "deprecated": false,
-        "description": "Сохраняет намерение создания сессии и возвращает 202 без ожидания VPS. У пользователя может быть только одна активная сессия во всех блокнотах. PROVISIONING/STARTING/READY/RECONNECTING/STOPPING занимают слот до подтверждённой очистки. При новом запуске и занятом слоте — 409 active_session_exists с текущим notebook_id и сессией. Предварительный GET active не требуется и не резервирует слот. Идемпотентный повтор того же request_id/параметров возвращает прежнюю сессию до проверки конфликта; изменённые параметры того же request_id — 409 conflict. Профиль ресурсов выбирается сервером.\n\nЗапрос проходит X-BFF-Key → Bearer JWT → Redis ValidateAccess. owner определяется авторизацией. JSON-тело не более 2 MiB, неизвестные поля отклоняются.",
+        "description": "Сохраняет намерение создания сессии и возвращает 202 без ожидания VPS. У пользователя может быть только одна активная сессия во всех блокнотах. PROVISIONING/STARTING/READY/RECONNECTING/STOPPING занимают слот до подтверждённой очистки. При новом запуске с доступной квотой и занятым слотом — 409 active_session_exists с текущим notebook_id и сессией. Предварительный GET active не требуется и не резервирует слот. Идемпотентный повтор того же request_id/параметров возвращает прежнюю сессию до проверки конфликта; изменённые параметры того же request_id — 409 conflict. Профиль ресурсов выбирается сервером. При исчерпанной квоте для нового запуска возвращается 409 runtime_quota_exhausted. Идемпотентный повтор проверяется до квоты.\n\nЗапрос проходит X-BFF-Key → Bearer JWT → Redis ValidateAccess. owner определяется авторизацией. JSON-тело не более 2 MiB, неизвестные поля отклоняются.",
         "operationId": "startRuntimeSession",
         "tags": [
           "runtime-sessions"
@@ -4387,7 +4391,7 @@
           },
           "409": {
             "$ref": "#/components/responses/RuntimeSessionConflict",
-            "description": "Уже есть активная сессия либо конфликт ключа идемпотентности"
+            "description": "Активная сессия, конфликт ключа идемпотентности или исчерпана квота времени"
           },
           "500": {
             "$ref": "#/components/responses/InternalError",
@@ -7389,6 +7393,420 @@
           }
         ]
       }
+    },
+    "/billing/usage": {
+      "get": {
+        "summary": "Получить тариф, расход и состояние окружения",
+        "operationId": "getBillingUsage",
+        "tags": [
+          "billing"
+        ],
+        "description": "Время передаётся в целых секундах, даты и время в UTC. Free обновляется первого числа каждого месяца в 00:00 UTC. Для Lite и Pro используется период подписки. Расход включает простой и восстановление соединения активной сессии. При пересечении границы периода учитывается доля интервала внутри периода. Порог 80% достигается при used_seconds / limit_seconds ≥ 0,8. Предупреждение в блокноте действует при 0 < remaining_seconds ≤ 600, исчерпание — при remaining_seconds = 0.\n\nX-BFF-Key проверяется до Bearer и параметров. Владелец определяется по access-токену.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный общий секрет BFF и Go API. Принимается единственный текущий ключ. Проверяется до Bearer, разбора тела и валидации. Отсутствующий, неверный или повторяющийся заголовок: 403 s2s_forbidden. Значения ключей и токенов не журналируются.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Получить тариф, расход и состояние окружения",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingUsage"
+                },
+                "examples": {
+                  "new_free": {
+                    "summary": "Free без расхода",
+                    "value": {
+                      "plan": "free",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z",
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "limit_seconds": 7200,
+                      "used_seconds": 0,
+                      "remaining_seconds": 7200,
+                      "daily_usage": [
+                        {
+                          "date": "2026-12-01",
+                          "used_seconds": 0
+                        }
+                      ],
+                      "environment": {
+                        "state": "STOPPED",
+                        "vcpu_count": null,
+                        "memory_bytes": null,
+                        "workspace_used_bytes": null,
+                        "workspace_available_bytes": null
+                      },
+                      "resource_profile": {
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648
+                      }
+                    }
+                  },
+                  "standard": {
+                    "summary": "12,4 из 20 часов, окружение остановлено",
+                    "value": {
+                      "plan": "lite",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z",
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "limit_seconds": 72000,
+                      "used_seconds": 44640,
+                      "remaining_seconds": 27360,
+                      "daily_usage": [
+                        {
+                          "date": "2026-12-01",
+                          "used_seconds": 44640
+                        }
+                      ],
+                      "environment": {
+                        "state": "STOPPED",
+                        "vcpu_count": null,
+                        "memory_bytes": null,
+                        "workspace_used_bytes": null,
+                        "workspace_available_bytes": null
+                      },
+                      "resource_profile": {
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648
+                      }
+                    }
+                  },
+                  "eighty_percent": {
+                    "summary": "Израсходовано 80%",
+                    "value": {
+                      "plan": "lite",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z",
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "limit_seconds": 72000,
+                      "used_seconds": 57600,
+                      "remaining_seconds": 14400,
+                      "daily_usage": [
+                        {
+                          "date": "2026-12-01",
+                          "used_seconds": 57600
+                        }
+                      ],
+                      "environment": {
+                        "state": "READY",
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648,
+                        "workspace_used_bytes": 1048576,
+                        "workspace_available_bytes": 1072693248
+                      },
+                      "resource_profile": {
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648
+                      }
+                    }
+                  },
+                  "ten_minutes": {
+                    "summary": "Доступно 10 минут, окружение активно",
+                    "value": {
+                      "plan": "free",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z",
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "limit_seconds": 7200,
+                      "used_seconds": 6600,
+                      "remaining_seconds": 600,
+                      "daily_usage": [
+                        {
+                          "date": "2026-12-01",
+                          "used_seconds": 6600
+                        }
+                      ],
+                      "environment": {
+                        "state": "READY",
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648,
+                        "workspace_used_bytes": 1048576,
+                        "workspace_available_bytes": 1072693248
+                      },
+                      "resource_profile": {
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648
+                      }
+                    }
+                  },
+                  "exhausted": {
+                    "summary": "Квота исчерпана, идёт остановка",
+                    "value": {
+                      "plan": "free",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z",
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "limit_seconds": 7200,
+                      "used_seconds": 7200,
+                      "remaining_seconds": 0,
+                      "daily_usage": [
+                        {
+                          "date": "2026-12-01",
+                          "used_seconds": 7200
+                        }
+                      ],
+                      "environment": {
+                        "state": "STOPPING",
+                        "vcpu_count": null,
+                        "memory_bytes": null,
+                        "workspace_used_bytes": null,
+                        "workspace_available_bytes": null
+                      },
+                      "resource_profile": {
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648
+                      }
+                    }
+                  },
+                  "unavailable": {
+                    "summary": "Состояние окружения недоступно",
+                    "value": {
+                      "plan": "free",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z",
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "limit_seconds": 7200,
+                      "used_seconds": 300,
+                      "remaining_seconds": 6900,
+                      "daily_usage": [
+                        {
+                          "date": "2026-12-01",
+                          "used_seconds": 300
+                        }
+                      ],
+                      "environment": {
+                        "state": "UNAVAILABLE",
+                        "vcpu_count": null,
+                        "memory_bytes": null,
+                        "workspace_used_bytes": null,
+                        "workspace_available_bytes": null
+                      },
+                      "resource_profile": {
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized",
+            "description": "Авторизация отсутствует, истекла или отозвана"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "Неверный, отсутствующий или повторный X-BFF-Key"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError",
+            "description": "Внутренняя ошибка, в том числе недоступность auth-хранилища Redis"
+          }
+        }
+      }
+    },
+    "/billing/usage/sessions": {
+      "get": {
+        "summary": "Получить историю использования окружения",
+        "operationId": "listBillingUsageSessions",
+        "tags": [
+          "billing"
+        ],
+        "description": "Записи отсортированы от новых к старым по started_at и session_id по убыванию. Передайте next_cursor из предыдущей страницы в cursor, чтобы загрузить более ранние записи. Некорректный курсор или лимит возвращает 400 validation_error.\n\nX-BFF-Key проверяется до Bearer и параметров. Владелец определяется по access-токену.\nКурсор сохраняет as_of, позиции и границы периода первой страницы. История включает попытки запуска без READY, с нулевым учтённым расходом.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный общий секрет BFF и Go API. Принимается единственный текущий ключ. Проверяется до Bearer, разбора тела и валидации. Отсутствующий, неверный или повторяющийся заголовок: 403 s2s_forbidden. Значения ключей и токенов не журналируются.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Размер страницы.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 6
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Непрозрачный курсор из next_cursor.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Получить историю использования окружения",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingUsageSessionsPage"
+                },
+                "examples": {
+                  "empty": {
+                    "summary": "У пользователя ещё нет учтённых сессий",
+                    "value": {
+                      "items": [],
+                      "next_cursor": null,
+                      "total": 0,
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z"
+                    }
+                  },
+                  "history": {
+                    "summary": "История с доступной следующей страницей",
+                    "value": {
+                      "items": [
+                        {
+                          "session_id": "15d5691c-aeda-4820-8423-37970f084ccb",
+                          "notebook_id": 42,
+                          "notebook_title": "Анализ данных",
+                          "started_at": "2026-12-01T08:00:00Z",
+                          "ended_at": "2026-12-01T20:24:00Z",
+                          "duration_seconds": 44640,
+                          "stop_reason": "idle_timeout",
+                          "notebook_accessible": true,
+                          "billable_seconds_in_period": 44640,
+                          "stop_category": "idle"
+                        }
+                      ],
+                      "next_cursor": "eyJ2IjoxfQ",
+                      "total": 35,
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z"
+                    }
+                  },
+                  "active": {
+                    "summary": "Активная сессия",
+                    "value": {
+                      "items": [
+                        {
+                          "session_id": "15d5691c-aeda-4820-8423-37970f084ccb",
+                          "notebook_id": 42,
+                          "notebook_title": "Анализ данных",
+                          "started_at": "2026-12-01T19:10:00Z",
+                          "ended_at": null,
+                          "duration_seconds": 6600,
+                          "stop_reason": null,
+                          "notebook_accessible": true,
+                          "billable_seconds_in_period": 6600,
+                          "stop_category": null
+                        }
+                      ],
+                      "next_cursor": null,
+                      "total": 1,
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z"
+                    }
+                  },
+                  "failed_start": {
+                    "summary": "Неуспешный запуск без списания",
+                    "value": {
+                      "items": [
+                        {
+                          "session_id": "15d5691c-aeda-4820-8423-37970f084ccb",
+                          "notebook_id": 42,
+                          "notebook_title": "Анализ данных",
+                          "started_at": "2026-12-01T19:10:00Z",
+                          "ended_at": "2026-12-01T19:12:00Z",
+                          "duration_seconds": 120,
+                          "stop_reason": "startup_timeout",
+                          "notebook_accessible": true,
+                          "billable_seconds_in_period": 0,
+                          "stop_category": "startup_error"
+                        }
+                      ],
+                      "next_cursor": null,
+                      "total": 1,
+                      "as_of": "2026-12-01T21:00:00Z",
+                      "period_start": "2026-12-01T00:00:00Z",
+                      "period_end": "2027-01-01T00:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest",
+            "description": "Некорректный курсор или размер страницы"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized",
+            "description": "Авторизация отсутствует, истекла или отозвана"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "Неверный, отсутствующий или повторный X-BFF-Key"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError",
+            "description": "Внутренняя ошибка, в том числе недоступность auth-хранилища Redis"
+          }
+        }
+      }
     }
   },
   "webhooks": {},
@@ -7930,7 +8348,7 @@
               "string",
               "null"
             ],
-            "description": "Безопасный код причины остановки/ошибки. Не raw-ошибка SDK или Ansible."
+            "description": "Безопасный код причины остановки или ошибки. quota_exhausted означает штатную остановку по лимиту с конечным состоянием STOPPED."
           },
           "generation": {
             "type": [
@@ -8043,7 +8461,8 @@
               "runtime_unavailable",
               "internal",
               "onlineconf_unavailable",
-              "forbidden"
+              "forbidden",
+              "runtime_quota_exhausted"
             ]
           },
           "message": {
@@ -8093,7 +8512,7 @@
             "$ref": "#/components/schemas/RuntimeError"
           }
         ],
-        "description": "active_session_exists содержит текущую сессию; обычный conflict обозначает несовместимый повтор request_id."
+        "description": "active_session_exists содержит текущую сессию; обычный conflict обозначает несовместимый повтор request_id. runtime_quota_exhausted обозначает исчерпанную квоту времени."
       },
       "RuntimeQueueSnapshot": {
         "type": "object",
@@ -9101,6 +9520,335 @@
           "message"
         ],
         "additionalProperties": false
+      },
+      "BillingDailyUsage": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Дата UTC.",
+            "format": "date"
+          },
+          "used_seconds": {
+            "type": "integer",
+            "description": "Учтённое время за этот день в пределах текущего периода.",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "date",
+          "used_seconds"
+        ],
+        "additionalProperties": false
+      },
+      "BillingEnvironment": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "Состояние runtime. STOPPED также обозначает отсутствие активного окружения. UNAVAILABLE означает, что состояние неизвестно.",
+            "enum": [
+              "PROVISIONING",
+              "STARTING",
+              "READY",
+              "RECONNECTING",
+              "STOPPING",
+              "STOPPED",
+              "FAILED",
+              "UNAVAILABLE"
+            ]
+          },
+          "vcpu_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Число выделенных vCPU по данным провайдера. null при отсутствии данных.",
+            "minimum": 1
+          },
+          "memory_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Выделенная память в байтах по данным провайдера. null при отсутствии данных.",
+            "format": "int64",
+            "minimum": 1
+          },
+          "workspace_used_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Занятое место workspace в байтах по данным агента. null при отсутствии данных.",
+            "format": "int64",
+            "minimum": 0
+          },
+          "workspace_available_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Доступное место workspace в байтах по данным агента. null при отсутствии данных.",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "state",
+          "vcpu_count",
+          "memory_bytes",
+          "workspace_used_bytes",
+          "workspace_available_bytes"
+        ],
+        "additionalProperties": false
+      },
+      "BillingUsage": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "description": "Действующий тариф.",
+            "enum": [
+              "free",
+              "lite",
+              "pro"
+            ]
+          },
+          "period_start": {
+            "type": "string",
+            "description": "Начало текущего периода включительно.",
+            "format": "date-time"
+          },
+          "period_end": {
+            "type": "string",
+            "description": "Исключительный конец периода и дата обновления квоты.",
+            "format": "date-time"
+          },
+          "as_of": {
+            "type": "string",
+            "description": "Единый момент расчёта показателей в ответе.",
+            "format": "date-time"
+          },
+          "limit_seconds": {
+            "type": "integer",
+            "description": "Лимит периода. Free 7200 с, Lite 72000 с, Pro 216000 с.",
+            "format": "int64",
+            "minimum": 1
+          },
+          "used_seconds": {
+            "type": "integer",
+            "description": "Учтённое время текущего периода, включая активную сессию.",
+            "format": "int64",
+            "minimum": 0
+          },
+          "remaining_seconds": {
+            "type": "integer",
+            "description": "Остаток времени текущего периода, ограниченный снизу нулём.",
+            "format": "int64",
+            "minimum": 0
+          },
+          "daily_usage": {
+            "type": "array",
+            "description": "Расход с начала периода по дату as_of включительно, по возрастанию даты UTC. Включает нулевые дни. Сумма равна used_seconds.",
+            "items": {
+              "$ref": "#/components/schemas/BillingDailyUsage"
+            }
+          },
+          "environment": {
+            "$ref": "#/components/schemas/BillingEnvironment"
+          },
+          "resource_profile": {
+            "$ref": "#/components/schemas/BillingResourceProfile"
+          }
+        },
+        "required": [
+          "plan",
+          "period_start",
+          "period_end",
+          "as_of",
+          "limit_seconds",
+          "used_seconds",
+          "remaining_seconds",
+          "daily_usage",
+          "environment",
+          "resource_profile"
+        ],
+        "additionalProperties": false
+      },
+      "BillingUsageSession": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "ID runtime-сессии.",
+            "format": "uuid"
+          },
+          "notebook_id": {
+            "type": "integer",
+            "description": "ID блокнота, которому принадлежала сессия.",
+            "format": "int64",
+            "minimum": 1
+          },
+          "notebook_title": {
+            "type": "string",
+            "description": "Название блокнота, зафиксированное при начале учёта."
+          },
+          "started_at": {
+            "type": "string",
+            "description": "Момент принятия запроса запуска.",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Момент начала остановки или подтверждения сбоя. null для активной сессии.",
+            "format": "date-time"
+          },
+          "duration_seconds": {
+            "type": "integer",
+            "description": "Наблюдаемая длительность от принятия запуска до начала остановки или подтверждения сбоя. Для активной сессии вычисляется до as_of.",
+            "format": "int64",
+            "minimum": 0
+          },
+          "stop_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "requested",
+              "idle_timeout",
+              "quota_exhausted",
+              "environment_failed",
+              "startup_timeout",
+              "capacity_exceeded",
+              "kernel_died",
+              "agent_unreachable",
+              "environment_lost",
+              "protocol_error",
+              null
+            ],
+            "description": "Причина завершения runtime. null для активной сессии."
+          },
+          "stop_category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "manual",
+              "idle",
+              "quota",
+              "startup_error",
+              "environment_error",
+              null
+            ],
+            "description": "Категория для подписи причины. Ошибки до первого READY относятся к startup_error, после него к environment_error."
+          },
+          "notebook_accessible": {
+            "type": "boolean",
+            "description": "Владелец ещё может открыть блокнот. При false ссылка недоступна."
+          },
+          "billable_seconds_in_period": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Доля сессии в расходе периода страницы. До READY время запуска не списывается."
+          }
+        },
+        "required": [
+          "session_id",
+          "notebook_id",
+          "notebook_title",
+          "started_at",
+          "ended_at",
+          "duration_seconds",
+          "stop_reason",
+          "stop_category",
+          "notebook_accessible",
+          "billable_seconds_in_period"
+        ],
+        "additionalProperties": false
+      },
+      "BillingUsageSessionsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingUsageSession"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Непрозрачный курсор следующей страницы. null, если записи закончились.",
+            "minLength": 1
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Количество строк истории на момент as_of."
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Момент снимка, зафиксированный курсором."
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Начало периода, включительно."
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Конец периода, исключительно."
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "total",
+          "as_of",
+          "period_start",
+          "period_end"
+        ],
+        "additionalProperties": false
+      },
+      "BillingResourceProfile": {
+        "type": "object",
+        "properties": {
+          "vcpu_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Число планируемых vCPU по данным провайдера. null при отсутствии данных.",
+            "minimum": 1
+          },
+          "memory_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Планируемая память в байтах по данным провайдера. null при отсутствии данных.",
+            "format": "int64",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "vcpu_count",
+          "memory_bytes"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -9174,11 +9922,20 @@
         }
       },
       "RuntimeSessionConflict": {
-        "description": "Есть активная сессия пользователя либо несовместимый повтор request_id. active_session_exists возвращает текущую сессию и notebook_id.",
+        "description": "Есть активная сессия пользователя либо несовместимый повтор request_id. active_session_exists возвращает текущую сессию и notebook_id. При исчерпанной квоте новый запуск возвращает runtime_quota_exhausted.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/RuntimeConflictResponse"
+            },
+            "examples": {
+              "runtime_quota_exhausted": {
+                "summary": "Квота времени исчерпана",
+                "value": {
+                  "code": "runtime_quota_exhausted",
+                  "message": "Квота времени окружения исчерпана"
+                }
+              }
             }
           }
         }

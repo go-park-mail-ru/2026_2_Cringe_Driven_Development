@@ -513,3 +513,29 @@ func TestEnsurePortByIDRetagsUntagged(t *testing.T) {
 		t.Fatalf("EnsurePort tagged = %v", err)
 	}
 }
+
+// TestResourceSizeUsesActualServerFlavor проверяет, что характеристики VPS берутся из её flavor.
+func TestResourceSizeUsesActualServerFlavor(t *testing.T) {
+	srv, p := setup(t)
+	srv.Mux.HandleFunc("GET /flavors/flavor-1", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(t, w, http.StatusOK, map[string]any{"flavor": map[string]any{"id": "flavor-1", "vcpus": 1, "ram": 2048}})
+	})
+	srv.Mux.HandleFunc("GET /servers/runtime", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(t, w, http.StatusOK, map[string]any{"server": map[string]any{"flavor": map[string]any{"id": "allocated"}}})
+	})
+	srv.Mux.HandleFunc("GET /flavors/allocated", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(t, w, http.StatusOK, map[string]any{"flavor": map[string]any{"id": "allocated", "vcpus": 2, "ram": 4096}})
+	})
+	for _, test := range []struct {
+		id     string
+		cpu    int
+		memory int64
+	}{
+		{"", 1, 2 << 30}, {"runtime", 2, 4 << 30},
+	} {
+		cpu, memory, err := p.ResourceSize(t.Context(), test.id)
+		if err != nil || cpu != test.cpu || memory != test.memory {
+			t.Fatalf("size for %q: %d %d %v", test.id, cpu, memory, err)
+		}
+	}
+}

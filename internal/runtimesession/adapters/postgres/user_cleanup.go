@@ -57,6 +57,8 @@ func (s *Store) BeginUserCleanup(ctx context.Context, owner int64, id uuid.UUID)
 		`DELETE FROM workspace.runtime_events WHERE session_id IN (SELECT id FROM workspace.runtime_sessions WHERE owner_id=$1)`,
 		`DELETE FROM workspace.runtime_batches WHERE session_id IN (SELECT id FROM workspace.runtime_sessions WHERE owner_id=$1)`,
 		`DELETE FROM workspace.runtime_executions WHERE session_id IN (SELECT id FROM workspace.runtime_sessions WHERE owner_id=$1)`,
+		`DELETE FROM workspace.runtime_usage WHERE owner_id=$1`,
+		`DELETE FROM workspace.runtime_entitlements WHERE owner_id=$1`,
 		`DELETE FROM workspace.runtime_sessions WHERE owner_id=$1`,
 		`DELETE FROM workspace.cell_comments WHERE author_id=$1`,
 		`DELETE FROM workspace.notebook_readers WHERE user_id=$1`,
@@ -85,6 +87,9 @@ func stopForUserCleanup(ctx context.Context, tx pgx.Tx, id uuid.UUID, owner int6
 	session.Reason = "requested"
 	if correlation := observability.RequestID(ctx); observability.ValidRequestID(correlation) {
 		session.CorrelationID = correlation
+	}
+	if err = recordUsage(ctx, tx, &session); err != nil {
+		return err
 	}
 	data, err := encodeSession(session)
 	if err != nil {

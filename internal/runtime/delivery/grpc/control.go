@@ -27,11 +27,49 @@ type ControlService interface {
 // Control принимает запросы Workspace после mTLS-авторизации метода.
 type Control struct {
 	pb.UnimplementedControlServer
-	service ControlService
+	service      ControlService
+	resourceSize func(context.Context, string) (int, int64, error)
 }
 
 // NewControl связывает RPC с атомарным хранилищем намерений.
 func NewControl(service ControlService) *Control { return &Control{service: service} }
+
+// WithResourceSize подключает чтение характеристик OpenStack.
+func (s *Control) WithResourceSize(reader func(context.Context, string) (int, int64, error)) *Control {
+	s.resourceSize = reader
+	return s
+}
+
+// GetResources читает профиль и фактические размеры VPS без идентификаторов провайдера.
+func (s *Control) GetResources(ctx context.Context, q *pb.ResourcesRequest) (*pb.ResourcesResponse, error) {
+	out := &pb.ResourcesResponse{}
+	var env domain.Environment
+	if q.GetSessionId() != "" {
+		id, err := parseID(q.GetSessionId())
+		if err != nil {
+			return nil, err
+		}
+		env, err = s.service.Get(ctx, id)
+		if err != nil && !errors.Is(err, usecase.ErrNotFound) {
+			_, err = environment(ctx, env, err)
+			return nil, err
+		}
+	}
+	if s.resourceSize == nil {
+		return out, nil
+	}
+	profileCPU, profileRAM, err := s.resourceSize(ctx, "")
+	if err == nil && profileCPU > 0 && profileRAM > 0 {
+		out.Profile = &pb.ResourceSize{VcpuCount: int32(profileCPU), MemoryBytes: profileRAM}
+	}
+	if env.Resources.ServerID != "" && env.State == domain.StateReady {
+		cpu, ram, err := s.resourceSize(ctx, env.Resources.ServerID)
+		if err == nil && cpu > 0 && ram > 0 {
+			out.Allocated = &pb.ResourceSize{VcpuCount: int32(cpu), MemoryBytes: ram}
+		}
+	}
+	return out, nil
+}
 
 // RequestCreate подтверждает постановку подготовки в очередь или возвращает результат прежнего запроса.
 func (s *Control) RequestCreate(ctx context.Context, request *pb.CreateRequest) (*pb.Environment, error) {
@@ -50,7 +88,7 @@ func (s *Control) RequestCreate(ctx context.Context, request *pb.CreateRequest) 
 func (s *Control) RequestDelete(ctx context.Context, request *pb.DeleteRequest) (*pb.Environment, error) {
 	reason := request.GetReasonCode()
 	switch reason {
-	case "requested", "idle_timeout", "kernel_died", "agent_unreachable", "protocol_error", "environment_failed", "environment_lost", "capacity_exceeded", "startup_timeout":
+	case "requested", "idle_timeout", "kernel_died", "agent_unreachable", "protocol_error", "environment_failed", "environment_lost", "capacity_exceeded", "startup_timeout", "quota_exhausted":
 	default:
 		return nil, invalidIntent()
 	}

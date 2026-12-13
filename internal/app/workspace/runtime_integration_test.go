@@ -100,7 +100,7 @@ func TestRuntimeFullHTTPFlowWithFakeEnvironment(t *testing.T) {
 	notebooks := nbuc.NewNotebookUsecase(nbpg.NewNotebookRepository(pool), store, notebookcursor.New([]byte("list-test-key")), nbuc.WithUsers(directory))
 	worker := UC.NewWorker(store, environmentsrpc.NewControl(environmentv1.NewControlClient(conn)), sessionAgent, nil)
 	verifier := sessionidentity.NewSession(identityv1.NewSessionClient(conn))
-	handler, err := transport.NewWorkspaceRouter(transport.WorkspaceHandlers{NotebookHandler: nbhttp.NewHandler(notebooks), RuntimeHandler: delivery.NewHandler(service)}, verifier, "test-bff-key", nil)
+	handler, err := transport.NewWorkspaceRouter(transport.WorkspaceHandlers{NotebookHandler: nbhttp.NewHandler(notebooks), RuntimeHandler: delivery.NewHandler(service).WithBilling(store, nil, []byte("billing-integration-key"))}, verifier, "test-bff-key", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,6 +173,17 @@ func TestRuntimeFullHTTPFlowWithFakeEnvironment(t *testing.T) {
 	if strings.TrimSpace(w.Body.String()) != `{"active_session":null}` {
 		t.Fatal(w.Body.String())
 	}
+	var usage api.BillingUsage
+	empty := call("GET", "/billing/usage", "", 200)
+	if err = json.Unmarshal(empty.Body.Bytes(), &usage); err != nil || usage.Plan != "free" || usage.LimitSeconds != 7200 || usage.UsedSeconds != 0 || empty.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("unexpected Free usage: %s (%v)", empty.Body.String(), err)
+	}
+	var page api.BillingUsageSessionsPage
+	history := call("GET", "/billing/usage/sessions", "", 200)
+	if err = json.Unmarshal(history.Body.Bytes(), &page); err != nil || page.Total != 0 || len(page.Items) != 0 {
+		t.Fatalf("unexpected initial history: %s (%v)", history.Body.String(), err)
+	}
+	call("GET", "/billing/usage/sessions?cursor=invalid", "", 400)
 	startPath := fmt.Sprintf("/notebooks/%d/runtime-sessions", first.ID)
 	startBody := `{"request_id":"start-first","language":"python"}`
 	call("POST", startPath, `{"request_id":"start-r","language":"r"}`, 400)
@@ -541,6 +552,16 @@ func TestRuntimeFullHTTPFlowWithFakeEnvironment(t *testing.T) {
 		v, e := store.Owned(ctx, user.ID, session.ID)
 		return e == nil && v.State == D.Stopped && !v.CleanupError
 	})
+	history = call("GET", "/billing/usage/sessions", "", 200)
+	if err = json.Unmarshal(history.Body.Bytes(), &page); err != nil || page.Total != 1 || len(page.Items) != 1 ||
+		page.Items[0].SessionId != session.ID || page.Items[0].StopCategory == nil || *page.Items[0].StopCategory != "manual" {
+		t.Fatalf("unexpected completed history: %s (%v)", history.Body.String(), err)
+	}
+	summary := call("GET", "/billing/usage", "", 200)
+	if err = json.Unmarshal(summary.Body.Bytes(), &usage); err != nil || usage.UsedSeconds != page.Items[0].BillableSecondsInPeriod {
+		t.Fatalf("summary/history mismatch: %s %s (%v)", summary.Body.String(), history.Body.String(), err)
+	}
+
 	assertBadge(0)
 	w = call("GET", fmt.Sprintf("/notebooks/%d/content", first.ID), "", 200)
 	if !strings.Contains(w.Body.String(), `43\n`) {
@@ -586,16 +607,71 @@ func TestRuntimeFullHTTPFlowWithFakeEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertRenamed()
+	// Временные отметки создают почти исчерпанную квоту без реального ожидания.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	now := time.Now().UTC()
+	if err = storepg.AddPaidPeriod(ctx, tx, user.ID, "lite", now.Add(-48*time.Hour), now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, `UPDATE workspace.runtime_usage SET ready_at=ended_at-interval '20 hours',
+ started_at=ended_at-interval '20 hours' WHERE session_id=$1`, session.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wait(func() bool {
+		v, e := store.Owned(ctx, user.ID, rSession.ID)
+		return e == nil && v.State == D.Stopped && !v.CleanupError && v.Reason == D.QuotaExhausted
+	})
+	stopped := call("GET", rBase, "", 200)
+	if !strings.Contains(stopped.Body.String(), `"reason":"quota_exhausted"`) {
+		t.Fatal(stopped.Body.String())
+	}
+	if w = call("POST", startPath, `{"request_id":"quota-reject","language":"python"}`, 409); !strings.Contains(w.Body.String(), "runtime_quota_exhausted") {
+		t.Fatal(w.Body.String())
+	}
+	if x, e := store.Execution(ctx, user.ID, rSession.ID, "r-run"); e != nil || x.State != "SUCCEEDED" {
+		t.Fatalf("result lost during quota stop: %+v %v", x, e)
+	}
+	latest := call("GET", "/billing/usage/sessions?limit=1", "", 200)
+	if err = json.Unmarshal(latest.Body.Bytes(), &page); err != nil || page.Total != 2 || len(page.Items) != 1 || page.NextCursor == nil ||
+		page.Items[0].StopCategory == nil || *page.Items[0].StopCategory != "quota" {
+		t.Fatalf("quota history: %s (%v)", latest.Body.String(), err)
+	}
+	asOf := page.AsOf
+	previous := call("GET", "/billing/usage/sessions?limit=1&cursor="+*page.NextCursor, "", 200)
+	if err = json.Unmarshal(previous.Body.Bytes(), &page); err != nil || page.Total != 2 || len(page.Items) != 1 ||
+		page.Items[0].SessionId != session.ID || !page.AsOf.Equal(asOf) || page.NextCursor != nil {
+		t.Fatalf("history cursor: %s (%v)", previous.Body.String(), err)
+	}
+	_, otherAuth, err := users.Register(ctx, "runtime-usage-other", "local-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := request("GET", "/billing/usage/sessions", "", "test-bff-key", otherAuth.AccessToken)
+	var otherPage api.BillingUsageSessionsPage
+	if err = json.Unmarshal(other.Body.Bytes(), &otherPage); err != nil || other.Code != 200 || otherPage.Total != 0 {
+		t.Fatalf("foreign history exposed: %d %s (%v)", other.Code, other.Body.String(), err)
+	}
+	var firstPage api.BillingUsageSessionsPage
+	if err = json.Unmarshal(latest.Body.Bytes(), &firstPage); err != nil || firstPage.NextCursor == nil {
+		t.Fatal(latest.Body.String())
+	}
+	other = request("GET", "/billing/usage/sessions?cursor="+*firstPage.NextCursor, "", "test-bff-key", otherAuth.AccessToken)
+	if other.Code != 400 {
+		t.Fatalf("foreign cursor accepted: %d %s", other.Code, other.Body.String())
+	}
 	call("POST", "/auth/logout-all", "", 204)
 	if w = request("GET", "/runtime-sessions/active", "", "test-bff-key", auth.AccessToken); w.Code != 401 {
 		t.Fatal("revoked token accepted", w.Code)
 	}
 	v, err := store.Owned(ctx, user.ID, rSession.ID)
-	if err != nil || v.State != D.Ready {
-		t.Fatal("logout-all implicitly stopped VPS", v, err)
+	if err != nil || v.State != D.Stopped || v.Reason != D.QuotaExhausted {
+		t.Fatal("quota stop changed on logout", v, err)
 	}
-	if err = service.Stop(ctx, user.ID, rSession.ID); err != nil {
-		t.Fatal(err)
-	}
-	wait(func() bool { v, e := store.Owned(ctx, user.ID, rSession.ID); return e == nil && v.State == D.Stopped })
 }

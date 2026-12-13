@@ -104,7 +104,9 @@ func validID(s string) bool {
 
 // Session связывает пользователя, блокнот и окружение, сохраняя также состояние фоновой обработки.
 type Session struct {
-	StopOperation string `json:"-"`
+	// ObservedStopAt — отметка начала автономной остановки от агента.
+	ObservedStopAt time.Time `json:"-"`
+	StopOperation  string    `json:"-"`
 	// DeleteSent Признак отправленного запроса удаления окружения.
 	DeleteSent bool `json:"-"`
 	// AgentStarted Признак ранее подтверждённого запуска агента.
@@ -270,6 +272,8 @@ type Event struct {
 
 // Health содержит проверяемое назначение и готовность агента, включая текущую команду и очередь.
 type Health struct {
+	// StopStartedAt отмечает начало остановки на агенте в UTC.
+	StopStartedAt time.Time `json:"stop_started_at"`
 	// SessionID UUID runtime-сессии.
 	SessionID uuid.UUID `json:"session_id"`
 	// Language Язык kernel: только python.

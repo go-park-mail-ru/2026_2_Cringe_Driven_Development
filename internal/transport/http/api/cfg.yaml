@@ -33,6 +33,8 @@ output-options:
     - editNotebookCell
     - moveNotebookCell
     - removeNotebookCell
+    - getBillingUsage
+    - listBillingUsageSessions
     - startRuntimeSession
     - getActiveRuntimeSession
     - getRuntimeSession

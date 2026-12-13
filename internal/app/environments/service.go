@@ -70,7 +70,7 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 		AllowedPeers:  allowedPeers(), Metrics: rpcMetrics,
 	})
 	server := grpc.NewServer(append(options, grpc.Creds(credentials.NewTLS(tlsConfig)))...)
-	pb.RegisterControlServer(server, delivery.NewControl(components.Control))
+	pb.RegisterControlServer(server, delivery.NewControl(components.Control).WithResourceSize(components.ResourceSize))
 	agent := delivery.NewSessionAgent(components.Targets, dialer)
 	pb.RegisterSessionAgentServer(server, agent)
 	filesv1.RegisterFilesServer(server, delivery.NewFiles(agent))

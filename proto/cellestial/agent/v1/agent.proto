@@ -23,6 +23,7 @@ message Target {
   string session_id = 1;
   string generation = 2;
   uint64 fence = 3;
+  bool include_workspace_usage = 5;
   string operation_id = 4;
 }
 message AssignRequest { Target target = 1; string language = 2; }
@@ -36,6 +37,9 @@ message HealthResponse {
   bool draining = 7;
   optional string active_execution_id = 8;
   uint32 queued = 9;
+  int64 stop_started_at_unix_micros = 10;
+  optional int64 workspace_used_bytes = 11;
+  optional int64 workspace_available_bytes = 12;
 }
 message ExecuteRequest {
   Target target = 1;

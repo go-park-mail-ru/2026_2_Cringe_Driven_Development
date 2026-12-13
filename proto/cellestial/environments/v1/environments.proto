@@ -8,6 +8,7 @@ service Control {
   rpc RequestCreate(CreateRequest) returns (Environment);
   rpc GetEnvironment(EnvironmentRequest) returns (Environment);
   rpc RequestDelete(DeleteRequest) returns (Environment);
+  rpc GetResources(ResourcesRequest) returns (ResourcesResponse);
   rpc GetOperation(OperationRequest) returns (Operation);
 }
 // SessionAgent скрывает адрес и credentials агента, сохраняя типизированные команды.
@@ -55,4 +56,15 @@ message Operation {
   bool done = 4;
   bool cleanup_confirmed = 5;
   string error_code = 6;
+}
+
+// ResourcesRequest omits a session for a profile-only lookup.
+message ResourcesRequest { string session_id = 1; }
+message ResourcesResponse {
+  ResourceSize profile = 1;
+  ResourceSize allocated = 2;
+}
+message ResourceSize {
+  int32 vcpu_count = 1;
+  int64 memory_bytes = 2;
 }

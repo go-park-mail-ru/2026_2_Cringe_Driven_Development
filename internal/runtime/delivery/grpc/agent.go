@@ -46,7 +46,7 @@ func (s *SessionAgent) connect(ctx context.Context, input *agentv1.Target) (*grp
 	if err != nil {
 		return nil, nil, status.Error(codes.Unavailable, "agent connection unavailable")
 	}
-	return conn, &agentv1.Target{SessionId: id.String(), Generation: input.GetGeneration(), Fence: target.Fence, OperationId: input.GetOperationId()}, nil
+	return conn, &agentv1.Target{SessionId: id.String(), Generation: input.GetGeneration(), Fence: target.Fence, OperationId: input.GetOperationId(), IncludeWorkspaceUsage: input.GetIncludeWorkspaceUsage()}, nil
 }
 
 //nolint:ireturn // Тип T выводится из конкретного protobuf-ответа каждого метода.

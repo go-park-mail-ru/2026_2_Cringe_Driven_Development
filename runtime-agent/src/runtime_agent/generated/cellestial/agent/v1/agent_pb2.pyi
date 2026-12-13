@@ -8,16 +8,18 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 DESCRIPTOR: _descriptor.FileDescriptor
 
 class Target(_message.Message):
-    __slots__ = ("session_id", "generation", "fence", "operation_id")
+    __slots__ = ("session_id", "generation", "fence", "include_workspace_usage", "operation_id")
     SESSION_ID_FIELD_NUMBER: _ClassVar[int]
     GENERATION_FIELD_NUMBER: _ClassVar[int]
     FENCE_FIELD_NUMBER: _ClassVar[int]
+    INCLUDE_WORKSPACE_USAGE_FIELD_NUMBER: _ClassVar[int]
     OPERATION_ID_FIELD_NUMBER: _ClassVar[int]
     session_id: str
     generation: str
     fence: int
+    include_workspace_usage: bool
     operation_id: str
-    def __init__(self, session_id: _Optional[str] = ..., generation: _Optional[str] = ..., fence: _Optional[int] = ..., operation_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, session_id: _Optional[str] = ..., generation: _Optional[str] = ..., fence: _Optional[int] = ..., include_workspace_usage: bool = ..., operation_id: _Optional[str] = ...) -> None: ...
 
 class AssignRequest(_message.Message):
     __slots__ = ("target", "language")
@@ -28,7 +30,7 @@ class AssignRequest(_message.Message):
     def __init__(self, target: _Optional[_Union[Target, _Mapping]] = ..., language: _Optional[str] = ...) -> None: ...
 
 class HealthResponse(_message.Message):
-    __slots__ = ("session_id", "language", "state", "reason", "generation", "ready", "draining", "active_execution_id", "queued")
+    __slots__ = ("session_id", "language", "state", "reason", "generation", "ready", "draining", "active_execution_id", "queued", "stop_started_at_unix_micros", "workspace_used_bytes", "workspace_available_bytes")
     SESSION_ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
@@ -38,6 +40,9 @@ class HealthResponse(_message.Message):
     DRAINING_FIELD_NUMBER: _ClassVar[int]
     ACTIVE_EXECUTION_ID_FIELD_NUMBER: _ClassVar[int]
     QUEUED_FIELD_NUMBER: _ClassVar[int]
+    STOP_STARTED_AT_UNIX_MICROS_FIELD_NUMBER: _ClassVar[int]
+    WORKSPACE_USED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    WORKSPACE_AVAILABLE_BYTES_FIELD_NUMBER: _ClassVar[int]
     session_id: str
     language: str
     state: str
@@ -47,7 +52,10 @@ class HealthResponse(_message.Message):
     draining: bool
     active_execution_id: str
     queued: int
-    def __init__(self, session_id: _Optional[str] = ..., language: _Optional[str] = ..., state: _Optional[str] = ..., reason: _Optional[str] = ..., generation: _Optional[str] = ..., ready: bool = ..., draining: bool = ..., active_execution_id: _Optional[str] = ..., queued: _Optional[int] = ...) -> None: ...
+    stop_started_at_unix_micros: int
+    workspace_used_bytes: int
+    workspace_available_bytes: int
+    def __init__(self, session_id: _Optional[str] = ..., language: _Optional[str] = ..., state: _Optional[str] = ..., reason: _Optional[str] = ..., generation: _Optional[str] = ..., ready: bool = ..., draining: bool = ..., active_execution_id: _Optional[str] = ..., queued: _Optional[int] = ..., stop_started_at_unix_micros: _Optional[int] = ..., workspace_used_bytes: _Optional[int] = ..., workspace_available_bytes: _Optional[int] = ...) -> None: ...
 
 class ExecuteRequest(_message.Message):
     __slots__ = ("target", "execution_id", "code", "timeout_seconds")

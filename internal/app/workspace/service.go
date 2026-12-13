@@ -131,7 +131,7 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	worker := sessions.NewWorker(store, control, agent, nil)
 	api, err := httptransport.NewWorkspaceRouter(httptransport.WorkspaceHandlers{
 		NotebookHandler: notebookdelivery.NewHandler(books),
-		RuntimeHandler:  sessiondelivery.NewHandler(runtime),
+		RuntimeHandler:  sessiondelivery.NewHandler(runtime).WithBilling(store, environmentsrpc.NewBilling(control, agent), key),
 		Files:           sessiondelivery.NewWorkspaceFileHandler(sessions.NewWorkspaceFiles(store, environmentsrpc.NewFiles(filesv1.NewFilesClient(environments)))),
 	}, verify, c.BFFKey, httpObserver(registry), httpMetrics)
 	if err != nil {

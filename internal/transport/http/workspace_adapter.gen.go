@@ -9,6 +9,12 @@ import (
 
 type workspaceAdapter struct{ server WorkspaceHandlers }
 
+func (h workspaceAdapter) GetBillingUsage(ctx context.Context, req workspaceapi.GetBillingUsageRequestObject) (workspaceapi.GetBillingUsageResponseObject, error) {
+	return h.server.GetBillingUsage(ctx, api.GetBillingUsageRequestObject{Params: api.GetBillingUsageParams(req.Params)})
+}
+func (h workspaceAdapter) ListBillingUsageSessions(ctx context.Context, req workspaceapi.ListBillingUsageSessionsRequestObject) (workspaceapi.ListBillingUsageSessionsResponseObject, error) {
+	return h.server.ListBillingUsageSessions(ctx, api.ListBillingUsageSessionsRequestObject{Params: api.ListBillingUsageSessionsParams(req.Params)})
+}
 func (h workspaceAdapter) ListNotebooks(ctx context.Context, req workspaceapi.ListNotebooksRequestObject) (workspaceapi.ListNotebooksResponseObject, error) {
 	return h.server.ListNotebooks(ctx, api.ListNotebooksRequestObject{Params: api.ListNotebooksParams(req.Params)})
 }

@@ -102,9 +102,10 @@ func serviceSettings(cfg config.RuntimeConfig) usecase.Settings {
 
 // Independent содержит компоненты Environments от схемы БД до provisioning worker.
 type Independent struct {
-	Control *usecase.IntentService
-	Targets usecase.AgentTargets
-	Worker  *usecase.Worker
+	ResourceSize func(context.Context, string) (int, int64, error)
+	Control      *usecase.IntentService
+	Targets      usecase.AgentTargets
+	Worker       *usecase.Worker
 }
 
 // BuildIndependent сохраняет исходный provisioning, переводя команды хоста на gRPC.
@@ -161,7 +162,13 @@ func BuildIndependent(ctx context.Context, cfg config.RuntimeConfig, pool *pgxpo
 		MonitoringScraperIP: cfg.MonitoringScraperIP, MonitoringClientCA: monitoringCA,
 	}
 	worker := p.workerWithAgent(ownerName(), workerLease, agentrpc.NewProvisioning(dialer), transport)
-	return Independent{Control: usecase.NewIntentService(p.repo, newService(p.repo, cfg), serviceSettings(cfg)), Targets: p.repo, Worker: worker}, nil
+	result := Independent{Control: usecase.NewIntentService(p.repo, newService(p.repo, cfg), serviceSettings(cfg)), Targets: p.repo, Worker: worker}
+	if sizes, ok := p.cloud.(interface {
+		ResourceSize(context.Context, string) (int, int64, error)
+	}); ok {
+		result.ResourceSize = sizes.ResourceSize
+	}
+	return result, nil
 }
 
 // assemble создаёт адаптеры по cfg.Provider.

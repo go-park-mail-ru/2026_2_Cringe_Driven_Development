@@ -40,7 +40,7 @@ def generate(check=False, service="identity"):
     else:
         source["paths"] = {
             path: entry for path, entry in source["paths"].items()
-            if (path == "/notebooks" or path.startswith(("/notebooks/", "/runtime-sessions/", "/shared/")))
+            if (path == "/notebooks" or path.startswith(("/notebooks/", "/runtime-sessions/", "/shared/", "/billing/")))
             and "/files/" not in path
         }
     source["components"]["schemas"]["Error"]["properties"]["request_id"] = {"type": "string", "maxLength": 64}
