@@ -182,7 +182,7 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	}
 	background := []func(context.Context) error{probe, queueMetrics(registry, pool)}
 	if !c.WorkersPaused {
-		background = append(background, worker.Run, maintainNotebookEvents(eventStore, logger))
+		background = append(background, worker.Run, maintainNotebookEvents(registry, eventStore, logger))
 	}
 	return lifecycle.Run(ctx, c.ShutdownTimeout, []lifecycle.Endpoint{
 		lifecycle.HTTP(c.HTTPAddr, httpServer), lifecycle.RPC(c.GRPCAddr, rpcServer), lifecycle.HTTP(c.AdminAddr, lifecycle.Admin(ready, registry, httpMetrics)),
@@ -283,7 +283,12 @@ func activeHTTP(reg *prometheus.Registry, next http.Handler) http.Handler {
 }
 
 // maintainNotebookEvents ограниченно очищает журналы, переживая временную недоступность БД.
-func maintainNotebookEvents(store *workspaceevents.Store, logger *slog.Logger) func(context.Context) error {
+func maintainNotebookEvents(reg *prometheus.Registry, store *workspaceevents.Store, logger *slog.Logger) func(context.Context) error {
+	oldest := prometheus.NewGauge(prometheus.GaugeOpts{
+		Namespace: serviceName, Name: "notebook_events_oldest_seconds",
+		Help: "Age of the oldest retained notebook event.",
+	})
+	reg.MustRegister(oldest)
 	return func(ctx context.Context) error {
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
@@ -294,6 +299,12 @@ func maintainNotebookEvents(store *workspaceevents.Store, logger *slog.Logger) f
 			case now := <-ticker.C:
 				if err := store.Prune(ctx, now.Add(-24*time.Hour)); err != nil && ctx.Err() == nil {
 					logger.Warn("notebook event retention failed")
+				}
+				age, err := store.OldestAgeSeconds(ctx, time.Now())
+				if err == nil {
+					oldest.Set(age)
+				} else if ctx.Err() == nil {
+					logger.Warn("notebook event retention metric unavailable")
 				}
 			}
 		}

@@ -94,22 +94,57 @@ func (s *Store) Replay(ctx context.Context, key Stream, after int64) ([]Record, 
 // ErrHistory сообщает, что запрошенный префикс журнала больше недоступен.
 var ErrHistory = errors.New("workspace event history unavailable")
 
-// Prune удаляет один ограниченный префикс журнала старше cutoff.
+const (
+	pruneRowsPerTick    = 1024
+	pruneBatchesPerTick = 64
+)
+
+// Prune удаляет устаревшие префиксы журналов с общим бюджетом на запуск.
 func (s *Store) Prune(ctx context.Context, cutoff time.Time) error {
-	_, err := s.pool.Exec(ctx, `
+	remaining := int64(pruneRowsPerTick)
+	for range pruneBatchesPerTick {
+		deleted, err := s.pruneStream(ctx, cutoff, remaining)
+		if err != nil {
+			return err
+		}
+		remaining -= deleted
+		if deleted == 0 || remaining == 0 {
+			return nil
+		}
+	}
+	return nil
+}
+
+// pruneStream блокирует один журнал и обновляет его границу вместе с удалением.
+func (s *Store) pruneStream(ctx context.Context, cutoff time.Time, limit int64) (int64, error) {
+	result, err := s.pool.Exec(ctx, `
         WITH candidate AS MATERIALIZED (
-            SELECT kind,stream_id,notebook_id FROM workspace.notebook_events
-            WHERE recorded_at<$1 ORDER BY recorded_at LIMIT 1
+            SELECT s.kind,s.stream_id,s.notebook_id,s.floor
+            FROM workspace.notebook_events e JOIN workspace.notebook_event_streams s
+                ON (e.kind,e.stream_id,e.notebook_id,e.seq)=(s.kind,s.stream_id,s.notebook_id,s.floor+1)
+            WHERE e.recorded_at<$1 ORDER BY e.recorded_at LIMIT 1 FOR UPDATE OF s SKIP LOCKED
         ), prefix AS (
-            SELECT e.seq FROM workspace.notebook_events e JOIN candidate c USING(kind,stream_id,notebook_id)
-            WHERE e.recorded_at<$1 ORDER BY e.seq LIMIT 1024
+            SELECT e.seq,e.recorded_at FROM workspace.notebook_events e JOIN candidate c USING(kind,stream_id,notebook_id)
+            WHERE e.seq>c.floor ORDER BY e.seq LIMIT $2
+        ), boundary AS (
+            SELECT min(seq) FILTER (WHERE recorded_at >= $1) AS keep_from FROM prefix
         ), advanced AS (
             UPDATE workspace.notebook_event_streams s
-            SET floor=greatest(s.floor,(SELECT max(seq) FROM prefix))
+            SET floor=(SELECT max(seq) FROM prefix, boundary WHERE keep_from IS NULL OR seq<keep_from)
             FROM candidate c WHERE (s.kind,s.stream_id,s.notebook_id)=(c.kind,c.stream_id,c.notebook_id)
             RETURNING s.kind,s.stream_id,s.notebook_id,s.floor
         )
         DELETE FROM workspace.notebook_events e USING advanced a
-        WHERE (e.kind,e.stream_id,e.notebook_id)=(a.kind,a.stream_id,a.notebook_id) AND e.seq<=a.floor`, cutoff)
-	return err
+        WHERE (e.kind,e.stream_id,e.notebook_id)=(a.kind,a.stream_id,a.notebook_id) AND e.seq<=a.floor`, cutoff, limit)
+	return result.RowsAffected(), err
+}
+
+// OldestAgeSeconds возвращает возраст самой старой записи в секундах. Пустой журнал даёт 0.
+func (s *Store) OldestAgeSeconds(ctx context.Context, now time.Time) (float64, error) {
+	var age float64
+	err := s.pool.QueryRow(ctx, `
+        SELECT greatest(0,extract(epoch FROM $1::timestamptz-(
+            SELECT recorded_at FROM workspace.notebook_events ORDER BY recorded_at LIMIT 1
+        )))::float8`, now).Scan(&age)
+	return age, err
 }
