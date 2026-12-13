@@ -19,7 +19,7 @@ import (
 // BillingStore читает согласованный снимок расхода владельца.
 type BillingStore interface {
 	UsageSummary(context.Context, int64) (D.UsageSnapshot, error)
-	Usage(context.Context, int64, time.Time, *D.UsagePeriod) (D.UsageSnapshot, error)
+	UsagePage(context.Context, int64, time.Time, *D.UsagePeriod, uuid.UUID, int) (D.UsagePage, error)
 }
 
 // BillingResources читает профиль запуска, ресурсы VPS и состояние workspace.
@@ -137,7 +137,7 @@ func (h *Handler) ListBillingUsageSessions(ctx context.Context, req api.ListBill
 		}
 		period = &c.Period
 	}
-	snapshot, err := h.billing.store.Usage(ctx, user, c.AsOf, period)
+	snapshot, err := h.billing.store.UsagePage(ctx, user, c.AsOf, period, c.Last, limit)
 	if errors.Is(err, D.ErrInvalid) {
 		return failureFor(err)
 	}
@@ -145,34 +145,18 @@ func (h *Handler) ListBillingUsageSessions(ctx context.Context, req api.ListBill
 		return nil, err
 	}
 	p := snapshot.Period
-	start := 0
-	if c.Last != uuid.Nil {
-		for start < len(snapshot.Rows) && snapshot.Rows[start].ID != c.Last {
-			start++
-		}
-		if start == len(snapshot.Rows) {
-			return failureFor(D.ErrInvalid)
-		}
-		start++
-	}
-	end := min(start+limit, len(snapshot.Rows))
+	end := len(snapshot.Rows)
 	out := api.BillingUsageSessionsPage{AsOf: snapshot.AsOf, PeriodStart: p.Start.UTC(), PeriodEnd: p.End.UTC(),
-		Total: int64(len(snapshot.Rows)), Items: make([]api.BillingUsageSession, 0, end-start)}
-	var sum time.Duration
+		Total: snapshot.Total, Items: make([]api.BillingUsageSession, end)}
+	sum := snapshot.OlderBilled
 	// Округление накопленного расхода сохраняет сумму частей между страницами.
-	for i := len(snapshot.Rows) - 1; i >= start; i-- {
+	for i := end - 1; i >= 0; i-- {
 		row := snapshot.Rows[i]
 		before := sum
 		sum += row.Billed(p.Start, p.End, snapshot.AsOf)
-		if i >= end {
-			continue
-		}
-		out.Items = append(out.Items, usageSession(row, snapshot.AsOf, int64(sum/time.Second-before/time.Second)))
+		out.Items[i] = usageSession(row, snapshot.AsOf, int64(sum/time.Second-before/time.Second))
 	}
-	for i, j := 0, len(out.Items)-1; i < j; i, j = i+1, j-1 {
-		out.Items[i], out.Items[j] = out.Items[j], out.Items[i]
-	}
-	if end < len(snapshot.Rows) {
+	if snapshot.HasMore {
 		payload, err := json.Marshal(usageCursor{Owner: user, AsOf: snapshot.AsOf, Period: p, Last: snapshot.Rows[end-1].ID})
 		if err != nil {
 			return nil, err

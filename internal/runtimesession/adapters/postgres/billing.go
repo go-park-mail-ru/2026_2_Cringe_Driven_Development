@@ -182,38 +182,22 @@ func recordUsage(ctx context.Context, tx pgx.Tx, v *D.Session) error {
 	return err
 }
 
-// Usage читает согласованный снимок истории владельца и выбранного периода.
-func (s *Store) Usage(ctx context.Context, owner int64, asOf time.Time, fixed *D.UsagePeriod) (D.UsageSnapshot, error) {
-	return s.usage(ctx, owner, asOf, fixed, false)
-}
-
-// UsageSummary читает только интервалы, способные повлиять на график и текущую квоту.
-func (s *Store) UsageSummary(ctx context.Context, owner int64) (D.UsageSnapshot, error) {
-	return s.usage(ctx, owner, time.Time{}, nil, true)
-}
-
-// usage строит согласованный снимок и ограничивает активный интервал дедлайном.
-func (s *Store) usage(ctx context.Context, owner int64, asOf time.Time, fixed *D.UsagePeriod, summary bool) (D.UsageSnapshot, error) {
-	var out D.UsageSnapshot
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return out, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
+// usageSnapshot фиксирует период и время после получения блокировки владельца.
+func usageSnapshot(ctx context.Context, tx pgx.Tx, owner int64, asOf time.Time, fixed *D.UsagePeriod, out *D.UsageSnapshot) error {
 	// Время снимка берётся после барьера записей владельца. Транзакция,
 	// начатая до снимка, не сможет добавить запись задним числом при пагинации.
-	if _, err = workspaceguard.Actor(ctx, tx, owner); err != nil {
-		return out, err
+	if _, err := workspaceguard.Actor(ctx, tx, owner); err != nil {
+		return err
 	}
 	now, err := databaseTime(ctx, tx)
 	if err != nil {
-		return out, err
+		return err
 	}
 	if asOf.IsZero() {
 		asOf = now
 	}
 	if asOf.After(now) {
-		return out, D.ErrInvalid
+		return D.ErrInvalid
 	}
 	out.AsOf = asOf
 	if fixed != nil {
@@ -221,30 +205,38 @@ func (s *Store) usage(ctx context.Context, owner int64, asOf time.Time, fixed *D
 	} else {
 		out.Period, err = periodAt(ctx, tx, owner, asOf)
 		if err != nil {
-			return out, err
+			return err
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT u.session_id,u.notebook_id,u.notebook_title,
+	return nil
+}
+
+const usageProjection = `SELECT u.session_id,u.notebook_id,u.notebook_title,
  EXISTS(SELECT 1 FROM workspace.notebooks n WHERE n.id=u.notebook_id AND n.owner_id=u.owner_id),
  u.started_at,CASE WHEN u.ready_at<=$2 THEN u.ready_at END,
  CASE WHEN u.recorded_end_at<=$2 THEN u.ended_at END,
  CASE WHEN u.recorded_end_at<=$2 THEN COALESCE(u.stop_reason,'') ELSE '' END
- FROM workspace.runtime_usage u WHERE u.owner_id=$1 AND u.started_at<=$2
- AND (NOT $3::boolean OR (u.ready_at IS NOT NULL AND (u.ended_at IS NULL OR u.ended_at>$4)))
- ORDER BY u.started_at DESC,u.session_id DESC`, owner, asOf, summary, out.Period.Start)
+`
+
+// UsageSummary читает интервалы, способные повлиять на график и текущую квоту.
+func (s *Store) UsageSummary(ctx context.Context, owner int64) (D.UsageSnapshot, error) {
+	var out D.UsageSnapshot
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return out, err
 	}
-	for rows.Next() {
-		var r D.UsageRow
-		if err = rows.Scan(&r.ID, &r.NotebookID, &r.Title, &r.Accessible, &r.Start, &r.Ready, &r.End, &r.Reason); err != nil {
-			rows.Close()
-			return out, err
-		}
-		out.Rows = append(out.Rows, r)
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err = usageSnapshot(ctx, tx, owner, time.Time{}, nil, &out); err != nil {
+		return out, err
 	}
-	rows.Close()
-	if err = rows.Err(); err != nil {
+	rows, err := tx.Query(ctx, usageProjection+` FROM workspace.runtime_usage u WHERE u.owner_id=$1 AND u.started_at<=$2
+ AND u.ready_at IS NOT NULL AND (u.ended_at IS NULL OR u.ended_at>$3)
+ ORDER BY u.started_at DESC,u.session_id DESC`, owner, out.AsOf, out.Period.Start)
+	if err != nil {
+		return out, err
+	}
+	out.Rows, err = readUsageRows(rows)
+	if err != nil {
 		return out, err
 	}
 	active, err := readSession(tx.QueryRow(ctx, `SELECT s.data FROM workspace.user_guards g
@@ -254,22 +246,48 @@ func (s *Store) usage(ctx context.Context, owner int64, asOf time.Time, fixed *D
 	} else if !errors.Is(err, D.ErrNotFound) {
 		return out, err
 	}
-	for i := range out.Rows {
-		r := &out.Rows[i]
+	if err = capUsageRows(ctx, tx, owner, out.AsOf, out.Rows); err != nil {
+		return out, err
+	}
+	return out, tx.Commit(ctx)
+}
+
+// readUsageRows читает интервалы и освобождает результат запроса.
+func readUsageRows(rows pgx.Rows) ([]D.UsageRow, error) {
+	var result []D.UsageRow
+	var err error
+	for rows.Next() {
+		var r D.UsageRow
+		if err = rows.Scan(&r.ID, &r.NotebookID, &r.Title, &r.Accessible, &r.Start, &r.Ready, &r.End, &r.Reason); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		result = append(result, r)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// capUsageRows ограничивает незакрытые на момент снимка интервалы дедлайном квоты.
+func capUsageRows(ctx context.Context, tx pgx.Tx, owner int64, asOf time.Time, rows []D.UsageRow) error {
+	for i := range rows {
+		r := &rows[i]
 		if r.Ready == nil || r.End != nil {
 			continue
 		}
-		// Дедлайн ограничивает снимок даже до следующего прохода worker.
 		deadline, err := quotaDeadline(ctx, tx, owner, r.ID, *r.Ready, asOf)
 		if err != nil {
-			return out, err
+			return err
 		}
 		if !deadline.After(asOf) {
 			r.End = &deadline
 			r.Reason = D.QuotaExhausted
 		}
 	}
-	return out, tx.Commit(ctx)
+	return nil
 }
 
 // AddPaidPeriod сохраняет подтверждённый период в транзакции подписки #200.

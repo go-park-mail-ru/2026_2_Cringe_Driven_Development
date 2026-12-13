@@ -81,3 +81,14 @@ func RuntimeStopReason(code string) string {
 		return "kernel_died"
 	}
 }
+
+// UsagePage содержит видимые строки истории, общее число строк на момент AsOf
+// и точный расход более старых сессий для накопительного округления.
+type UsagePage struct {
+	Period      UsagePeriod
+	AsOf        time.Time
+	Rows        []UsageRow
+	Total       int64
+	HasMore     bool
+	OlderBilled time.Duration
+}
