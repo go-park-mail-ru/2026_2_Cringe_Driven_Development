@@ -92,8 +92,8 @@ func olderUsage(ctx context.Context, tx pgx.Tx, owner int64, page D.UsagePage, o
 	}
 	open, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (D.UsageRow, error) {
 		var r D.UsageRow
-		err := row.Scan(&r.ID, &r.Ready)
-		return r, err
+		scanErr := row.Scan(&r.ID, &r.Ready)
+		return r, scanErr
 	})
 	if err != nil {
 		return 0, err
