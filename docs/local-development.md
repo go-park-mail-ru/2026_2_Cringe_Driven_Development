@@ -168,6 +168,24 @@ VALUES (:'user_id') ON CONFLICT DO NOTHING;
 `bash scripts/generate-mocks.sh` вызывает закреплённую в `go.mod` версию mockgen.
 После изменения портов повторите генерацию и проверьте воспроизводимость diff.
 
+## Генерация JSON-кодеков
+
+Адаптер runtime-сессий в PostgreSQL использует easyjson для чтения и записи
+`sessionRecord` и `executionRecord`. HTTP-адаптер блокнотов использует easyjson
+для успешных ответов с содержимым блокнота по ID и по общей ссылке.
+Структуры для генерации помечены
+`//easyjson:json`. После изменения полей выполните `make generate-easyjson`
+или общую цель `make generate`. Make запускает закреплённый в `go.mod`
+генератор через `go tool` и обновляет `records_easyjson.go` и `content_json_easyjson.go`.
+
+Тест `TestRecordJSONCompatibility` сравнивает формат с `encoding/json`
+и проверяет чтение записей, записанных обоими кодеками. Команда для замеров
+сериализации и десериализации одной записи активной Python-сессии
+
+```bash
+go test ./internal/runtimesession/adapters/postgres -run '^$' -bench '^BenchmarkSessionRecordJSON$' -benchmem
+```
+
 ## Redis для авторизации
 
 [Сессии, ключи и восстановление Redis](redis-sessions.md).

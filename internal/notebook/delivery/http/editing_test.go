@@ -151,7 +151,7 @@ func TestContentIncludesPersistedResults(t *testing.T) {
 	uc := NewMockUsecase(ctrl)
 	count := int64(4)
 	uc.EXPECT().Content(gomock.Any(), int64(1), int64(1)).Return(domain.Content{Hash: "revision", Cells: []domain.Cell{
-		{ID: "a", Kind: domain.CellKindCode, Source: "print(1)", Outputs: json.RawMessage(`[{"output_type":"stream","name":"stdout","text":"1\n"}]`), ExecutionCount: &count, OutputTruncated: true},
+		{ID: "a", Kind: domain.CellKindCode, Source: "print(\"<привет>\")", Outputs: json.RawMessage(`[{"output_type":"stream","name":"stdout","text":"1\n","number":9007199254740993}]`), ExecutionCount: &count, OutputTruncated: true},
 		{ID: "b", Kind: domain.CellKindCode},
 	}}, nil)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/notebooks/1/content", nil)
@@ -162,18 +162,12 @@ func TestContentIncludesPersistedResults(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	var response struct {
-		Hash  string
-		Cells []map[string]json.RawMessage
+	if rec.Header().Get("Content-Type") != "application/json" || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("ETag") != `"revision"` {
+		t.Fatalf("unexpected headers: %v", rec.Header())
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
-		t.Fatal(err)
-	}
-	if response.Hash != "revision" || string(response.Cells[0]["execution_count"]) != "4" || string(response.Cells[0]["output_truncated"]) != "true" || !strings.Contains(string(response.Cells[0]["outputs"]), "stream") {
-		t.Fatal(rec.Body.String())
-	}
-	if string(response.Cells[1]["outputs"]) != "[]" || string(response.Cells[1]["execution_count"]) != "null" {
-		t.Fatal(rec.Body.String())
+	want := `{"cells":[{"execution_count":4,"id":"a","kind":"code","output_truncated":true,"outputs":[{"name":"stdout","number":9007199254740993,"output_type":"stream","text":"1\n"}],"source":"print(\"\u003cпривет\u003e\")"},{"execution_count":null,"id":"b","kind":"code","output_truncated":false,"outputs":[],"source":""}],"hash":"revision"}` + "\n"
+	if got := rec.Body.String(); got != want {
+		t.Fatalf("response JSON changed:\n got %s\nwant %s", got, want)
 	}
 }
 

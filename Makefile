@@ -1,4 +1,4 @@
-.PHONY: doctor check-fast check up health logs down local-smoke lint lint-fix test build run docker-build generate contract-tools contract-lint contract-check
+.PHONY: doctor check-fast check up health logs down local-smoke lint lint-fix test build run docker-build generate contract-tools contract-lint contract-check generate-easyjson
 
 BIN_DIR := ./bin
 GO ?= go
@@ -79,7 +79,11 @@ contract-tools: $(REDOCLY)
 contract-lint: $(REDOCLY)
 	$(REDOCLY) lint spec/openapi.json --config spec/redocly.yaml
 
-generate: contract-lint onlineconf-http
+generate-easyjson:
+	$(GO) tool easyjson -no_std_marshalers internal/notebook/delivery/http/content_json.go
+	$(GO) tool easyjson -no_std_marshalers -pkg -output_filename internal/runtimesession/adapters/postgres/records_easyjson.go internal/runtimesession/adapters/postgres
+
+generate: contract-lint onlineconf-http generate-easyjson
 	cd internal/transport/http/api && $(GO) tool oapi-codegen -config cfg.yaml ../../../../spec/openapi.json
 
 .PHONY: onlineconf-http onlineconf-http-check
