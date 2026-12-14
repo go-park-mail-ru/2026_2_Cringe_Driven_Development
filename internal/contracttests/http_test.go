@@ -60,6 +60,11 @@ func TestHTTPOperationOwnership(t *testing.T) {
 	workspace := contractOps(t, "workspace/openapi.json")
 	legacy := contractOps(t, "openapi.json")
 	onlineconf := contractOps(t, "onlineconf/openapi.json")
+	const notebookEvents = "subscribeNotebookEvents"
+	if !workspace[notebookEvents] || legacy[notebookEvents] {
+		t.Errorf("operation %s must be declared only in Workspace", notebookEvents)
+	}
+	delete(workspace, notebookEvents)
 	for _, op := range []string{"checkWorkspace", "workspaceCommand", "pollWorkspaceEvents", "closeWorkspaceSocket", "uploadWorkspaceChunk", "downloadWorkspaceTransfer", "exportNotebook"} {
 		if !workspace[op] {
 			t.Errorf("missing implemented file relay %s", op)

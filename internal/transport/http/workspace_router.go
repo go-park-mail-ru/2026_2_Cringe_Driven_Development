@@ -19,7 +19,8 @@ import (
 type WorkspaceHandlers struct {
 	*NotebookHandler
 	*RuntimeHandler
-	Files http.Handler
+	Files  http.Handler
+	Events http.Handler
 }
 
 // NewWorkspaceRouter собирает HTTP API Workspace. HTTPS listener проверяет сертификат BFF до маршрутизации.
@@ -40,6 +41,9 @@ func NewWorkspaceRouter(handlers WorkspaceHandlers, verifier authn.SessionVerifi
 		files = http.HandlerFunc(handlers.Workspace)
 	}
 	workspaceFiles(router, files)
+	if handlers.Events != nil {
+		router.Handle(notebookEventsRoute, handlers.Events).Methods(http.MethodPost)
+	}
 	router.HandleFunc(BaseURL+"/notebooks/{id}/export", handlers.NotebookHandler.ExportNotebook).Methods(http.MethodGet)
 	strict := workspaceapi.NewStrictHandlerWithOptions(workspaceAdapter{server: handlers}, nil, workspaceapi.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: httperr.RequestError, ResponseErrorHandlerFunc: httperr.ResponseError,

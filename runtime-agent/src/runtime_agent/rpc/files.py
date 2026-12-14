@@ -269,7 +269,7 @@ class Files(rpc.FilesServicer):
     async def Subscribe(self, request, context):
         """Верните одну bounded replay страницу с маркером cursor, не теряя watch socket."""
         service = await self.service(request.workspace, context)
-        self.client(service, request.workspace.socket_id, create=False)
+        client = self.client(service, request.workspace.socket_id, create=False)
         after = request.after if request.HasField("after") else service.watch.seq
         if after > 2**63 - 1:
             raise AgentError(400, "invalid replay cursor")
@@ -284,24 +284,47 @@ class Files(rpc.FilesServicer):
                 raise FileError(response.error.code, resync=response.error.resync_required)
             for snapshot in response.watch.snapshots:
                 yield pb.Event(workspace=request.workspace, seq=snapshot.seq, snapshot=snapshot)
-            values = list(response.watch.events)
-        else:
-            values = [event(request.workspace, item) for item in service.watch.replay(after)]
-            if not values:
+            for value in response.watch.events:
+                yield value
+                after = value.seq
+        elif request.HasField("after"):
+            page = service.watch.replay(after)
+            if not page:
                 service.watch.wakeup.clear()
                 try:
                     await asyncio.wait_for(service.watch.wakeup.wait(), 15)
                 except TimeoutError:
                     pass
-                values = [event(request.workspace, item) for item in service.watch.replay(after)]
-        for value in values:
-            yield value
-            after = value.seq
+                if service.clients.get(request.workspace.socket_id) is not client:
+                    raise FileError("resync_required", resync=True)
+                page = service.watch.replay(after)
+            for item in page:
+                after = item["seq"]
+                if self.matches_paths(item, client["paths"]):
+                    yield event(request.workspace, item)
         yield pb.Event(
             workspace=request.workspace,
             seq=after,
+            reason="socket_scoped",
             replay=pb.ReplayMarker(next_seq=after, has_more=bool(service.watch.replay(after))),
         )
+
+    @staticmethod
+    def matches_paths(item, paths):
+        """Ограничьте события дерева каталогами сокета, сохраняя события сессии."""
+        kind = item["type"]
+        if kind in ("created", "updated", "removed"):
+            return item.get("directory", item["path"].rpartition("/")[0]) in paths
+        if kind == "renamed":
+            return any(
+                item.get(key, "").rpartition("/")[0] in paths for key in ("old_path", "new_path")
+            )
+        if kind in ("directory_invalidated", "resync_required"):
+            path = item.get("path", "")
+            return not path or any(
+                watched == path or watched.startswith(path + "/") for watched in paths
+            )
+        return True
 
     async def Upload(self, requests, context):
         """Подтвердите offset только после fdatasync/FULL checkpoint, сохранив retry по digest."""

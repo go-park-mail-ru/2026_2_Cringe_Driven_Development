@@ -12,7 +12,9 @@ import (
 type WorkspaceFilesPort interface {
 	Check(context.Context, F.Target) error
 	Command(context.Context, F.Target, F.Command) (F.Result, error)
+	Position(context.Context, F.Target) (uint64, error)
 	Replay(context.Context, F.Target, uint64) (F.Replay, error)
+	ReplayScoped(context.Context, F.Target, uint64) (F.Replay, error)
 	CloseSocket(context.Context, F.Target) error
 	Upload(context.Context, F.Target, uuid.UUID, uint64, []byte) (F.Transfer, error)
 	Download(context.Context, F.Target, uuid.UUID, *F.Range, string) (F.Download, error)
@@ -53,12 +55,28 @@ func (s *WorkspaceFiles) Command(ctx context.Context, owner int64, target F.Targ
 	return s.port.Command(ctx, target, in)
 }
 
+// Position получает текущий seq уже зарегистрированного сокета.
+func (s *WorkspaceFiles) Position(ctx context.Context, owner int64, target F.Target) (uint64, error) {
+	if err := s.authorize(ctx, owner, target); err != nil {
+		return 0, err
+	}
+	return s.port.Position(ctx, target)
+}
+
 // Replay получает ограниченную страницу текущей подписки.
 func (s *WorkspaceFiles) Replay(ctx context.Context, owner int64, target F.Target, after uint64) (F.Replay, error) {
 	if err := s.authorize(ctx, owner, target); err != nil {
 		return F.Replay{}, err
 	}
 	return s.port.Replay(ctx, target, after)
+}
+
+// ReplayScoped читает страницу с подтверждённой фильтрацией путей сокета.
+func (s *WorkspaceFiles) ReplayScoped(ctx context.Context, owner int64, target F.Target, after uint64) (F.Replay, error) {
+	if err := s.authorize(ctx, owner, target); err != nil {
+		return F.Replay{}, err
+	}
+	return s.port.ReplayScoped(ctx, target, after)
 }
 
 // CloseSocket освобождает локальную подписку агента.

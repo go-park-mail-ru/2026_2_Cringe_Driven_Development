@@ -130,15 +130,36 @@ func (a *Files) Command(ctx context.Context, t F.Target, in F.Command) (F.Result
 	return out, nil
 }
 
+// Position читает текущий подтверждённый seq без ожидания файловых событий.
+func (a *Files) Position(ctx context.Context, t F.Target) (uint64, error) {
+	page, err := a.readReplay(ctx, t, nil, true)
+	if err == nil && len(page.Events) != 0 {
+		return 0, D.ErrProtocol
+	}
+	return page.Seq, err
+}
+
 // Replay публикует только полностью полученную страницу с подтверждённым курсором.
 func (a *Files) Replay(ctx context.Context, t F.Target, after uint64) (F.Replay, error) {
+	return a.readReplay(ctx, t, &after, false)
+}
+
+// ReplayScoped требует фильтрацию на агенте для нового SSE-потока.
+func (a *Files) ReplayScoped(ctx context.Context, t F.Target, after uint64) (F.Replay, error) {
+	return a.readReplay(ctx, t, &after, true)
+}
+
+func (a *Files) readReplay(ctx context.Context, t F.Target, after *uint64, scoped bool) (F.Replay, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	src, err := a.rpc.Subscribe(ctx, &pb.SubscriptionRequest{Workspace: workspace(t), After: &after})
+	src, err := a.rpc.Subscribe(ctx, &pb.SubscriptionRequest{Workspace: workspace(t), After: after})
 	if err != nil {
 		return F.Replay{}, fileError(ctx, err)
 	}
-	page := F.Replay{Seq: after, Events: make([]F.Event, 0)}
+	page := F.Replay{Events: make([]F.Event, 0)}
+	if after != nil {
+		page.Seq = *after
+	}
 	complete := false
 	for {
 		event, err := src.Recv()
@@ -155,9 +176,14 @@ func (a *Files) Replay(ctx context.Context, t F.Target, after uint64) (F.Replay,
 			return F.Replay{}, D.ErrProtocol
 		}
 		if end := event.GetReplay(); end != nil {
-			if end.NextSeq != page.Seq {
+			if scoped && event.GetReason() != "socket_scoped" {
+				return F.Replay{}, F.ErrScopedReplayUnavailable
+			}
+			// Фильтрация каталога может продвинуть маркер дальше последнего выданного события.
+			if end.NextSeq < page.Seq || end.NextSeq != event.Seq {
 				return F.Replay{}, D.ErrProtocol
 			}
+			page.Seq = end.NextSeq
 			complete = true
 			continue
 		}
