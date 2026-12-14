@@ -24,6 +24,8 @@ const (
 )
 
 // ErrorBody содержит прежний бизнес-код и correlation без сырого exception/metadata.
+//
+//easyjson:json
 type ErrorBody struct {
 	Code      string          `json:"code"`
 	Message   string          `json:"message"`

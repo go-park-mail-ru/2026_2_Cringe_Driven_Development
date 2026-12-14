@@ -2,9 +2,9 @@ package onlineconf
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
+	"github.com/mailru/easyjson"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -58,7 +58,7 @@ func (r *redisSnapshots) acquire(ctx context.Context, token string) (int64, bool
 }
 
 func (r *redisSnapshots) publish(ctx context.Context, token string, value snapshot) (bool, error) {
-	payload, err := json.Marshal(value)
+	payload, err := easyjson.Marshal(value)
 	if err != nil {
 		return false, err
 	}
@@ -85,7 +85,7 @@ func (r *redisSnapshots) load(ctx context.Context) (snapshot, int64, error) {
 		return snapshot{}, 0, errInvalidSnapshot
 	}
 	var value snapshot
-	if err := json.Unmarshal([]byte(payload), &value); err != nil || value.Entries == nil || value.CheckedAtMS <= 0 {
+	if err := easyjson.Unmarshal([]byte(payload), &value); err != nil || value.Entries == nil || value.CheckedAtMS <= 0 {
 		return snapshot{}, 0, errInvalidSnapshot
 	}
 	return value, nowMS, nil

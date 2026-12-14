@@ -28,8 +28,7 @@ func productHandler(sessions identityv1.SessionClient, read func(context.Context
 			httperr.Write(w, http.StatusServiceUnavailable, "onlineconf_unavailable", "onlineconf snapshot unavailable")
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(result)
+		writeJSON(w, http.StatusOK, result)
 	})
 	bff := security.S2S(bffKey, productconfig.Path)(handler)
 	allowed := sha256.Sum256([]byte(workspaceKey))

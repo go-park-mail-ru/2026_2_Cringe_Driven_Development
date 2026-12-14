@@ -23,6 +23,8 @@ const WorkspaceKeyHeader = "X-Workspace-Key"
 var ErrUnavailable = errors.New("OnlineConf unavailable")
 
 // Settings содержит публичные настройки подтверждённой сессии.
+//
+//easyjson:json
 type Settings struct {
 	MaxCells int  `json:"notebook_max_cells"`
 	RunAll   bool `json:"notebook_run_all"`

@@ -80,11 +80,22 @@ contract-lint: $(REDOCLY)
 	$(REDOCLY) lint spec/openapi.json --config spec/redocly.yaml
 
 generate-easyjson:
+	$(GO) tool easyjson -no_std_marshalers internal/runtimesession/domain/batch.go
+	$(GO) tool easyjson -no_std_marshalers internal/user/adapters/redis/session.go
+	GO="$(GO)" python3 scripts/generate-http-easyjson.py
+	$(GO) tool easyjson -pkg -output_filename internal/productconfig/http_easyjson.go internal/productconfig
+	$(GO) tool easyjson -pkg -output_filename internal/transport/http/httpjson/json_easyjson.go internal/transport/http/httpjson
+	$(GO) tool easyjson -no_std_marshalers internal/notebook/adapters/ipynb/document.go
+	python3 scripts/generate-http-easyjson.py internal/transport/http/httpjson/json_easyjson.go internal/productconfig/http_easyjson.go internal/notebook/adapters/ipynb/document_easyjson.go
+	$(GO) tool easyjson internal/transport/rpcerror/http.go
+	$(GO) tool easyjson internal/runtimesession/domain/workspacefile/types.go
+	$(GO) tool easyjson -pkg -output_filename internal/app/onlineconf/http_easyjson.go internal/app/onlineconf
 	$(GO) tool easyjson -no_std_marshalers internal/notebook/delivery/http/content_json.go
 	$(GO) tool easyjson -no_std_marshalers -pkg -output_filename internal/runtimesession/adapters/postgres/records_easyjson.go internal/runtimesession/adapters/postgres
 
-generate: contract-lint onlineconf-http generate-easyjson
+generate: contract-lint onlineconf-http
 	cd internal/transport/http/api && $(GO) tool oapi-codegen -config cfg.yaml ../../../../spec/openapi.json
+	$(MAKE) generate-easyjson
 
 .PHONY: onlineconf-http onlineconf-http-check
 onlineconf-http:
@@ -101,6 +112,15 @@ endef
 
 contract-check: contract-lint onlineconf-http-check
 	$(call check-generated-http,internal/transport/http/api,../../../../spec/openapi.json)
+	$(MAKE) easyjson-check
+
+.PHONY: easyjson-check
+easyjson-check:
+	@temporary="$$(mktemp -d)" || exit; \
+	trap 'rm -rf "$$temporary"' EXIT; \
+	cp -R Makefile go.mod go.sum internal gen migrations scripts "$$temporary" && \
+	$(MAKE) -C "$$temporary" generate-easyjson && \
+	diff -ru internal "$$temporary/internal"
 
 onlineconf-http-check: $(REDOCLY)
 	$(REDOCLY) lint spec/onlineconf/openapi.json --config spec/redocly.yaml
@@ -181,6 +201,7 @@ workspace-http-check: $(REDOCLY)
 	$(REDOCLY) lint spec/workspace/openapi.json --config spec/redocly.yaml
 
 contract-generate-services: identity-http workspace-http onlineconf-http
+	$(MAKE) generate-easyjson
 
 contract-check-services: identity-http-check workspace-http-check onlineconf-http-check
 	$(GO) test ./internal/contracttests -run TestHTTP -count=1

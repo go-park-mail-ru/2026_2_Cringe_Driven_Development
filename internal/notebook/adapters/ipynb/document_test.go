@@ -11,7 +11,7 @@ import (
 )
 
 func TestDocumentRoundTripAndAccounting(t *testing.T) {
-	raw := []byte(`{"nbformat":4,"nbformat_minor":5,"metadata":{"a":1e2},"custom":{"x":"😀"},"cells":[{"id":"c","cell_type":"code","source":["  я\n","😀\"\\"],"metadata":{"k":true},"custom":42,"outputs":[{"text":"large"}],"execution_count":3,"attachments":{"x":{"image/png":"abc"}}}]}`)
+	raw := []byte(`{"nbformat":4,"nbformat_minor":5,"metadata":{"a":1e2},"custom":{"x":"😀"},"cells":[{"id":"c","cell_type":"code","source":["  я\n","😀\"\\"],"metadata":{"k":true},"custom":9007199254740993,"extension":null,"outputs":[{"text":"large"}],"execution_count":3,"attachments":{"x":{"image/png":"abc"}}}]}`)
 	doc, cells, err := DecodeDocument(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -24,7 +24,7 @@ func TestDocumentRoundTripAndAccounting(t *testing.T) {
 	if err = json.Unmarshal(out, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(out, []byte(`"source":"  я\n😀\"\\"`)) || !bytes.Contains(out, []byte(`"custom":42`)) {
+	if !bytes.Contains(out, []byte(`"source":"  я\n😀\"\\"`)) || !bytes.Contains(out, []byte(`"custom":9007199254740993`)) || !bytes.Contains(out, []byte(`"extension":null`)) {
 		t.Fatalf("lost fields: %s", out)
 	}
 	if int64(len(out)) != DocumentSize(HeaderSize(doc), []int64{CellSize(cells[0])}) {

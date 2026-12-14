@@ -3,7 +3,6 @@ package httperr
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	notebookusecase "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/observability"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/api"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httpjson"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/rpcerror"
 )
 
@@ -20,11 +20,8 @@ import (
 func Write(w http.ResponseWriter, status int, code api.ErrorCode, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	body := struct {
-		api.Error
-		RequestID string `json:"request_id,omitempty"`
-	}{Error: api.Error{Code: code, Message: message}, RequestID: w.Header().Get("X-Request-ID")}
-	_ = json.NewEncoder(w).Encode(body)
+	body := rpcerror.ErrorBody{Code: string(code), Message: message, RequestID: w.Header().Get("X-Request-ID")}
+	_ = httpjson.Encode(w, body)
 }
 
 // Internal пишет причину в лог, а клиенту отдаёт 500 без подробностей.
@@ -79,7 +76,7 @@ func WriteRPC(w http.ResponseWriter, err error) bool {
 	w.Header().Set("Content-Type", "application/json")
 	body.RequestID = w.Header().Get("X-Request-ID")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = httpjson.Encode(w, body)
 	return true
 }
 

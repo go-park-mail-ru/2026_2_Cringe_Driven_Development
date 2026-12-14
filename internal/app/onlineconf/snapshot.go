@@ -20,6 +20,7 @@ const (
 	Unavailable ReadState = "unavailable"
 )
 
+//easyjson:json
 type snapshot struct {
 	CheckedAtMS int64                    `json:"checked_at_ms"`
 	Entries     map[string]SnapshotEntry `json:"entries"`

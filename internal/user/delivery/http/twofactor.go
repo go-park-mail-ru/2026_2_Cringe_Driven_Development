@@ -2,11 +2,11 @@ package delivery
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/api"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httpjson"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/principal"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/usecase"
 )
@@ -103,7 +103,7 @@ func mapTwoFactorError(err error) *twoFactorFailure {
 func (f twoFactorFailure) write(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(f.status)
-	return json.NewEncoder(w).Encode(f.body)
+	return httpjson.Encode(w, f.body)
 }
 
 // VisitEnableTwoFactorAuthResponse записывает параметры настройки двухфакторной аутентификации.

@@ -10,6 +10,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/productconfig"
 	D "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/api"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httpjson"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/principal"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/rpcerror"
 	"github.com/google/uuid"
@@ -98,14 +99,14 @@ type failure struct {
 	// status Состояние, подставляемое HTTP-тестом.
 	status int
 	// body Подготовленное тело тестового ответа.
-	body any
+	body httpjson.Marshaler
 }
 
 // write записывает согласованный HTTP-статус и безопасное JSON-тело ошибки.
 func (f *failure) write(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(f.status)
-	return json.NewEncoder(w).Encode(f.body)
+	return httpjson.Encode(w, f.body)
 }
 
 // failureFor сопоставляет ошибки сценариев HTTP-ответам; конфликт активной сессии дополнительно содержит её

@@ -18,6 +18,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/usecase"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/api"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httperr"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httpjson"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/middleware"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
@@ -51,7 +52,7 @@ func (h *WorkspaceFileHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	switch tail {
 	case "check":
 		if err = h.files.Check(ctx, user, target); err == nil {
-			writeFileJSON(w, http.StatusOK, map[string]any{"workspace_generation": id, "ready": true})
+			writeFileJSON(w, http.StatusOK, httpjson.Object{"workspace_generation": id, "ready": true})
 		}
 	case "command":
 		err = h.command(w, r, user, target)
@@ -104,13 +105,11 @@ func (h *WorkspaceFileHandler) command(w http.ResponseWriter, r *http.Request, u
 		return err
 	}
 	var in F.Command
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(&in); err != nil {
+	if err = json.Unmarshal(data, &in); err != nil {
 		return D.ErrInvalid
 	}
-	// Разбор объекта также отвергает хвост после JSON и проверяет presence полей команды.
-	var fields map[string]json.RawMessage
+	// Карта полей сохраняет точные имена и проверку допустимых полей операции.
+	var fields httpjson.Fields
 	if json.Unmarshal(data, &fields) != nil || !commandFields(in, fields) {
 		return D.ErrInvalid
 	}
@@ -121,7 +120,7 @@ func (h *WorkspaceFileHandler) command(w http.ResponseWriter, r *http.Request, u
 	if err != nil {
 		return err
 	}
-	envelope := map[string]any{"protocol_version": 1, "type": "response", "request_id": in.RequestID}
+	envelope := httpjson.Object{"protocol_version": 1, "type": "response", "request_id": in.RequestID}
 	switch {
 	case result.Error != nil:
 		envelope["error"] = result.Error
@@ -280,10 +279,10 @@ func requestRange(values []string) *F.Range {
 }
 
 // writeFileJSON сохраняет media type файлового контракта и явный status.
-func writeFileJSON(w http.ResponseWriter, status int, body any) {
+func writeFileJSON(w http.ResponseWriter, status int, body httpjson.Marshaler) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = httpjson.Encode(w, body)
 }
 
 // writeFileHTTPError сохраняет бизнес-коды и Content-Range на отказе до начала потока.
@@ -314,7 +313,7 @@ func writeFileHTTPError(w http.ResponseWriter, r *http.Request, err error) {
 		case "deadline_exceeded":
 			status = http.StatusGatewayTimeout
 		}
-		writeFileJSON(w, status, map[string]any{"error": fileErr})
+		writeFileJSON(w, status, httpjson.Object{"error": fileErr})
 	case errors.Is(err, D.ErrWorkspaceClosed):
 		httperr.Write(w, http.StatusGone, "workspace_closed", "workspace closed")
 	case errors.Is(err, D.ErrInvalid):

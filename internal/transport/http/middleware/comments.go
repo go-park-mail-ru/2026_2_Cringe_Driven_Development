@@ -13,6 +13,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/api"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httperr"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httpjson"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/principal"
 )
 
@@ -68,7 +69,7 @@ func CellComments(prefix string) func(http.Handler) http.Handler {
 				httperr.Write(w, 400, api.ErrorCodeValidationError, "invalid comment")
 				return
 			}
-			var fields map[string]json.RawMessage
+			var fields httpjson.Fields
 			decoder := json.NewDecoder(bytes.NewReader(data))
 			if err = decoder.Decode(&fields); err != nil || len(fields) != 1 {
 				httperr.Write(w, 400, api.ErrorCodeValidationError, "invalid comment")
@@ -91,9 +92,7 @@ func CellComments(prefix string) func(http.Handler) http.Handler {
 				httperr.Write(w, 400, api.ErrorCodeValidationError, "invalid comment")
 				return
 			}
-			normalized, err := json.Marshal(struct {
-				Text string `json:"text"`
-			}{text})
+			normalized, err := json.Marshal(api.CommentTextInput{Text: text})
 			if err != nil {
 				httperr.ResponseError(w, r, err)
 				return

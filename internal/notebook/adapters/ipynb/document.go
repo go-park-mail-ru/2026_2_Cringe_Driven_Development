@@ -6,12 +6,18 @@ import (
 	"fmt"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
+	"github.com/mailru/easyjson"
 )
+
+// documentFields хранит поля объекта nbformat с исходными JSON-значениями.
+//
+//easyjson:json
+type documentFields map[string]json.RawMessage
 
 // object декодирует raw как JSON-объект для разбора полей документа.
 func object(raw json.RawMessage) (map[string]json.RawMessage, error) {
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &m); err != nil {
+	var m documentFields
+	if err := easyjson.Unmarshal(raw, &m); err != nil {
 		return nil, err
 	}
 	if m == nil {

@@ -18,6 +18,8 @@ const (
 )
 
 // Scope содержит готовые решения и JSON-значения по полным именам.
+//
+//easyjson:json
 type Scope struct {
 	Flags   map[string]bool            `json:"flags"`
 	Configs map[string]json.RawMessage `json:"configs"`

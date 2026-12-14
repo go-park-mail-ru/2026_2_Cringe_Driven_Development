@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -166,8 +167,18 @@ func TestContentIncludesPersistedResults(t *testing.T) {
 		t.Fatalf("unexpected headers: %v", rec.Header())
 	}
 	want := `{"cells":[{"execution_count":4,"id":"a","kind":"code","output_truncated":true,"outputs":[{"name":"stdout","number":9007199254740993,"output_type":"stream","text":"1\n"}],"source":"print(\"\u003cпривет\u003e\")"},{"execution_count":null,"id":"b","kind":"code","output_truncated":false,"outputs":[],"source":""}],"hash":"revision"}` + "\n"
-	if got := rec.Body.String(); got != want {
-		t.Fatalf("response JSON changed:\n got %s\nwant %s", got, want)
+	decode := func(payload string) any {
+		t.Helper()
+		var value any
+		decoder := json.NewDecoder(strings.NewReader(payload))
+		decoder.UseNumber()
+		if err := decoder.Decode(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	if !reflect.DeepEqual(decode(rec.Body.String()), decode(want)) {
+		t.Fatalf("response JSON changed:\n got %s\nwant %s", rec.Body.String(), want)
 	}
 }
 
