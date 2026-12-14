@@ -1,14 +1,15 @@
 package postgres
 
 import (
+	"bytes"
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 	"github.com/google/uuid"
 	"github.com/mailru/easyjson"
-	"github.com/stretchr/testify/require"
 )
 
 // sampleSessionRecord возвращает запись активной Python-сессии для теста и замеров.
@@ -30,16 +31,30 @@ func checkRecordJSON[T easyjson.Marshaler, P interface {
 }](t *testing.T, record T) {
 	t.Helper()
 	legacy, err := json.Marshal(record)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	current, err := easyjson.Marshal(record)
-	require.NoError(t, err)
-	require.JSONEq(t, string(legacy), string(current))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(legacy, current) {
+		t.Fatalf("JSON изменился:\nпрежний: %s\nтекущий: %s", legacy, current)
+	}
 
 	var fromLegacy, fromCurrent T
-	require.NoError(t, easyjson.Unmarshal(legacy, P(&fromLegacy)))
-	require.NoError(t, json.Unmarshal(current, &fromCurrent))
-	require.Equal(t, record, fromLegacy)
-	require.Equal(t, record, fromCurrent)
+	if err := easyjson.Unmarshal(legacy, P(&fromLegacy)); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(current, &fromCurrent); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(record, fromLegacy) {
+		t.Fatalf("easyjson прочитал прежнюю запись как %#v, ожидалось %#v", fromLegacy, record)
+	}
+	if !reflect.DeepEqual(record, fromCurrent) {
+		t.Fatalf("encoding/json прочитал новую запись как %#v, ожидалось %#v", fromCurrent, record)
+	}
 }
 
 // TestRecordJSONCompatibility проверяет совместимость записей PostgreSQL.
@@ -63,7 +78,9 @@ func TestRecordJSONCompatibility(t *testing.T) {
 func BenchmarkSessionRecordJSON(b *testing.B) {
 	record := sampleSessionRecord()
 	payload, err := json.Marshal(record)
-	require.NoError(b, err)
+	if err != nil {
+		b.Fatal(err)
+	}
 	b.Run("marshal/encoding_json", func(b *testing.B) {
 		for b.Loop() {
 			if _, err := json.Marshal(record); err != nil {
