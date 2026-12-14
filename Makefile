@@ -90,6 +90,7 @@ generate-easyjson:
 	$(GO) tool easyjson internal/transport/rpcerror/http.go
 	$(GO) tool easyjson internal/runtimesession/domain/workspacefile/types.go
 	$(GO) tool easyjson -pkg -output_filename internal/app/onlineconf/http_easyjson.go internal/app/onlineconf
+	python3 scripts/generate-http-easyjson.py internal/app/onlineconf/http_easyjson.go
 	$(GO) tool easyjson -no_std_marshalers internal/notebook/delivery/http/content_json.go
 	$(GO) tool easyjson -no_std_marshalers -pkg -output_filename internal/runtimesession/adapters/postgres/records_easyjson.go internal/runtimesession/adapters/postgres
 

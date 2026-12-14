@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -171,7 +172,7 @@ func TestKeysPostgres(t *testing.T) {
 	refreshCount := refreshes.Load()
 	rejected := check("PUT", flag, `{"description":"early","enabled":true,"rollout_percent":25,"include_user_ids":[],"exclude_user_ids":[]}`, 409)
 	if !strings.Contains(rejected, `"code":"rollout_step_not_allowed"`) ||
-		check("GET", flag, "", 200) != on || refreshes.Load() != refreshCount {
+		!sameJSON(t, check("GET", flag, "", 200), on) || refreshes.Load() != refreshCount {
 		t.Fatalf("rollout conflict changed state or refresh count: %s", rejected)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE onlineconf.keys SET rollout_started_at = clock_timestamp() - interval '60 seconds' WHERE name = 'workspace.calendar'`); err != nil {
@@ -197,7 +198,7 @@ func TestKeysPostgres(t *testing.T) {
 		`{"description":"bad","value":false}`,
 	} {
 		check("PUT", flag, body, 400)
-		if after := check("GET", flag, "", 200); after != before {
+		if after := check("GET", flag, "", 200); !sameJSON(t, after, before) {
 			t.Fatalf("rejected update changed card: %s", after)
 		}
 	}
@@ -238,7 +239,7 @@ func TestKeysPostgres(t *testing.T) {
 	directory.unavailable = false
 	pool.Close()
 	handler = newRouter(testAdmin{}, newKeysHandler(keyStore{open()}, directory, nil, nil), "test")
-	if after := check("GET", flag, "", 200); after != before {
+	if after := check("GET", flag, "", 200); !sameJSON(t, after, before) {
 		t.Fatalf("stored flag changed after reconnect: %s", after)
 	}
 	check("DELETE", flag, "", 204)
@@ -252,4 +253,17 @@ type testAdmin struct{}
 // Authorize возвращает ID тестового администратора.
 func (testAdmin) Authorize(context.Context, *identityv1.ValidateSessionRequest, ...grpc.CallOption) (*identityv1.OnlineConfAuthorization, error) {
 	return &identityv1.OnlineConfAuthorization{UserId: 42}, nil
+}
+
+// sameJSON сравнивает содержимое HTTP-ответов с учётом структуры JSON.
+func sameJSON(t *testing.T, left, right string) bool {
+	t.Helper()
+	var first, second any
+	if err := json.Unmarshal([]byte(left), &first); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(right), &second); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(first, second)
 }

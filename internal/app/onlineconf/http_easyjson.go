@@ -232,12 +232,8 @@ func easyjson6252c418DecodeGithubComGoParkMailRu20262CringeDrivenDevelopmentInte
 					key := string(in.String())
 					in.WantColon()
 					var v3 jsontext.Value
-					if in.IsNull() {
-						in.Skip()
-					} else {
-						if data := in.Raw(); in.Ok() {
-							in.AddError((v3).UnmarshalJSON(data))
-						}
+					if data := in.Raw(); in.Ok() {
+						in.AddError((v3).UnmarshalJSON(data))
 					}
 					(out.Data)[key] = v3
 					in.WantComma()

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/mailru/easyjson"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -292,5 +293,20 @@ func TestSnapshotRedisConfig(t *testing.T) {
 	config["REDIS_DB"] = "-1"
 	if _, err := snapshotRedisOptions(lookup); err == nil {
 		t.Fatal("accepted negative Redis DB")
+	}
+}
+
+// TestSnapshotJSONNull проверяет сохранение JSON null в значении настройки.
+func TestSnapshotJSONNull(t *testing.T) {
+	const payload = `{"checked_at_ms":1,"entries":{"bff.limit":{"scope":"bff","type":"config","data":{"value":null}}}}`
+	var value snapshot
+	if err := easyjson.Unmarshal([]byte(payload), &value); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(value.Entries["bff.limit"].Data["value"]); got != "null" {
+		t.Fatalf("snapshot value = %q, want null", got)
+	}
+	if _, err := easyjson.Marshal(value); err != nil {
+		t.Fatal(err)
 	}
 }
