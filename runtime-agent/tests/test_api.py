@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from runtime_agent.api import create_app
+from runtime_agent.api import MAX_EXECUTION_BODY_BYTES, create_app
 
 from .conftest import AUTH, FakeContainers, assignment, new_session
 
@@ -24,9 +24,22 @@ async def test_authentication_validation_and_body_limit(env):
         )
     ).status_code == 422
     assert (
-        await client.post(path + "/executions", content=b"x" * (2 * 1024 * 1024 + 1))
+        await client.post(path + "/executions", content=b"x" * (MAX_EXECUTION_BODY_BYTES + 1))
     ).status_code == 413
     assert (await client.get(path + "/events?after=-1")).status_code == 422
+    assert (
+        await client.post(path + "/variables", content=b"x" * (2 * 1024 * 1024 + 1))
+    ).status_code == 413
+    code = "я" * (1024 * 1024 // 2)
+    assert (
+        await client.post(path + "/executions", json={"execution_id": "large-ok", "code": code})
+    ).status_code == 202
+    assert (
+        await client.post(
+            path + "/executions", json={"execution_id": "large-bad", "code": code + "x"}
+        )
+    ).status_code == 422
+
     assert (await client.get(path + "/events?after=999999999999999999999")).status_code == 422
     assert (await client.get(path + "/executions/missing")).status_code == 404
     assert (await client.post("/runtime/activity")).status_code == 200

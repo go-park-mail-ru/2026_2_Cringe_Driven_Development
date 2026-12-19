@@ -55,10 +55,10 @@ func TestProductSettings(t *testing.T) {
 	}{
 		{"BFF include", "a", "X-BFF-Key", "bff", ProductView{map[string]SnapshotEntry{"bff.notebook_max_cells": config("3"), "workspace.notebook_run_all": flag("true", "0")}}, 200, `{"notebook_max_cells":3,"notebook_run_all":true}`},
 		{"Workspace include", "a", "X-Workspace-Key", "workspace", ProductView{map[string]SnapshotEntry{"bff.notebook_max_cells": config("3"), "workspace.notebook_run_all": flag("true", "0")}}, 200, `{"notebook_max_cells":3,"notebook_run_all":true}`},
-		{"outside rollout", "b", "X-BFF-Key", "bff", ProductView{map[string]SnapshotEntry{"workspace.notebook_run_all": flag("true", "0")}}, 200, `{"notebook_max_cells":1000,"notebook_run_all":false}`},
-		{"excluded at 100 percent", "b", "X-Workspace-Key", "workspace", ProductView{map[string]SnapshotEntry{"bff.notebook_max_cells": config("1001"), "workspace.notebook_run_all": flag("true", "100")}}, 200, `{"notebook_max_cells":1000,"notebook_run_all":false}`},
-		{"disabled for included user", "a", "X-BFF-Key", "bff", ProductView{map[string]SnapshotEntry{"bff.notebook_max_cells": config(`"3"`), "workspace.notebook_run_all": flag("false", "100")}}, 200, `{"notebook_max_cells":1000,"notebook_run_all":false}`},
-		{"missing keys", "a", "X-BFF-Key", "bff", ProductView{map[string]SnapshotEntry{}}, 200, `{"notebook_max_cells":1000,"notebook_run_all":true}`},
+		{"outside rollout", "b", "X-BFF-Key", "bff", ProductView{map[string]SnapshotEntry{"workspace.notebook_run_all": flag("true", "0")}}, 200, `{"notebook_max_cells":100,"notebook_run_all":false}`},
+		{"excluded at 100 percent", "b", "X-Workspace-Key", "workspace", ProductView{map[string]SnapshotEntry{"bff.notebook_max_cells": config("101"), "workspace.notebook_run_all": flag("true", "100")}}, 200, `{"notebook_max_cells":100,"notebook_run_all":false}`},
+		{"disabled for included user", "a", "X-BFF-Key", "bff", ProductView{map[string]SnapshotEntry{"bff.notebook_max_cells": config(`"3"`), "workspace.notebook_run_all": flag("false", "100")}}, 200, `{"notebook_max_cells":100,"notebook_run_all":false}`},
+		{"missing keys", "a", "X-BFF-Key", "bff", ProductView{map[string]SnapshotEntry{}}, 200, `{"notebook_max_cells":100,"notebook_run_all":true}`},
 		{"snapshot unavailable", "a", "X-Workspace-Key", "workspace", ProductView{}, 503, `{"code":"onlineconf_unavailable","message":"onlineconf snapshot unavailable"}`},
 		{"identity unavailable", "unavailable", "X-BFF-Key", "bff", ProductView{}, 503, `{"code":"dependency_unavailable","message":"authorization unavailable"}`},
 		{"wrong service key", "a", "X-Workspace-Key", "bff", ProductView{}, 403, `{"code":"s2s_forbidden","message":"service access forbidden"}`},
@@ -139,15 +139,15 @@ func TestProductSettingsRedis(t *testing.T) {
 	}
 	go func() { defer close(done); _ = refresher.Run(ctx) }()
 	defer func() { cancel(); <-done }()
-	await(settings, `"notebook_max_cells":1000`)
+	await(settings, `"notebook_max_cells":100`)
 	const key = "/bff.notebook_max_cells"
 	check(http.MethodPost, "", `{"name":"bff.notebook_max_cells","scope":"bff","type":"config","format":"json"}`, 201)
-	for _, value := range []string{"3", "4"} {
+	for _, value := range []string{"3", "100"} {
 		check(http.MethodPut, key, `{"description":"","value":`+value+`}`, 200)
 		await(settings, `"notebook_max_cells":`+value)
 	}
 	check(http.MethodDelete, key, "", 204)
-	await(settings, `"notebook_max_cells":1000`)
+	await(settings, `"notebook_max_cells":100`)
 	readFrontend := func() *httptest.ResponseRecorder {
 		return request(http.MethodGet, productconfig.FrontendPath, "a", "X-BFF-Key", "bff", "")
 	}

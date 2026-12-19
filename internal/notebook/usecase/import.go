@@ -46,11 +46,11 @@ func (uc *NotebookUsecase) ImportStream(ctx context.Context, ownerID int64, name
 		if uc.decodeImport == nil {
 			return domain.Document{}, nil, 0, errors.New("notebook import decoder is unavailable")
 		}
-		data, err := io.ReadAll(io.LimitReader(input, MaxNotebookBytes+1))
+		data, err := io.ReadAll(io.LimitReader(input, domain.MaxNotebookBytes+1))
 		if err != nil {
 			return domain.Document{}, nil, 0, err
 		}
-		if len(data) > MaxNotebookBytes {
+		if len(data) > domain.MaxNotebookBytes {
 			return domain.Document{}, nil, 0, ErrTooLarge
 		}
 		return uc.decodeImport(data)

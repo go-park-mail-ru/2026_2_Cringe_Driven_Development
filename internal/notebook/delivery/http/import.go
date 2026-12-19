@@ -106,8 +106,8 @@ func readImportedParts(reader *multipart.Reader, destination io.Writer) (string,
 			}
 		case part.FormName() == "file" && !hasFile && part.FileName() != "":
 			hasFile = true
-			size, err = io.Copy(destination, io.LimitReader(part, usecase.MaxNotebookBytes+1))
-			if size > usecase.MaxNotebookBytes {
+			size, err = io.Copy(destination, io.LimitReader(part, domain.MaxNotebookBytes+1))
+			if size > domain.MaxNotebookBytes {
 				return "", usecase.ErrTooLarge
 			}
 		default:

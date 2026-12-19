@@ -44,6 +44,8 @@ FROM mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4b
 
 FROM python:3.13-slim-bookworm AS workspace
 LABEL ru.cellestial.notebook-pdf="1"
+# Workspace оставляет запас памяти контейнера при двух параллельных импортах.
+ENV GOMEMLIMIT=256MiB GOGC=25
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 COPY notebook-pdf/requirements.txt ./pdf/requirements.txt
