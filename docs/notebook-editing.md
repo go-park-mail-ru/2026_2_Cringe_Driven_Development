@@ -137,7 +137,7 @@ Workspace отвечает `413 validation_error`. Транзакция отка
 включая запись runtime-результата.
 
 Перед обновлением Workspace примените миграцию
-`00006_notebook_cell_source_limit.sql`. Откат миграции требует, чтобы в БД
+`00008_notebook_cell_source_limit.sql`. Откат миграции требует, чтобы в БД
 отсутствовали ячейки с исходником больше 64 КиБ.
 
 `GET /api/v1/notebooks/{id}/export?format=pdf` печатает сохранённые Markdown, код и
