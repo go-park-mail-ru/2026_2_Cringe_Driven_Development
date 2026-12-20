@@ -20,7 +20,7 @@ func EncodeDocumentStream(ctx context.Context, destination io.Writer, doc domain
 	}
 	keys = append(keys, "cells")
 	slices.Sort(keys)
-	writer := documentWriter{ctx: ctx, writer: destination, remaining: 128 << 20}
+	writer := documentWriter{ctx: ctx, writer: destination, remaining: domain.MaxNotebookBytes}
 	if err := writer.write([]byte("{")); err != nil {
 		return err
 	}

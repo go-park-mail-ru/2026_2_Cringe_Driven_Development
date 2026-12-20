@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -138,5 +139,16 @@ func TestCanonicalDecimalSpelling(t *testing.T) {
 		if err != nil || string(got) != want {
 			t.Errorf("%s: got %s, want %s (%v)", input, got, want, err)
 		}
+	}
+}
+
+func TestDecodeDocumentKeepsExistingCellsAboveImportLimit(t *testing.T) {
+	cells := make([]string, 0, domain.MaxCells+1)
+	for i := range domain.MaxCells + 1 {
+		cells = append(cells, fmt.Sprintf(`{"id":"cell-%d","cell_type":"markdown","source":"text"}`, i))
+	}
+	_, decoded, err := DecodeDocument(importDocument(strings.Join(cells, ",")))
+	if err != nil || len(decoded) != len(cells) {
+		t.Fatalf("cells=%d, error=%v", len(decoded), err)
 	}
 }

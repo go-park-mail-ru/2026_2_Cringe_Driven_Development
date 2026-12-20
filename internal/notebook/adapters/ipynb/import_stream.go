@@ -17,7 +17,7 @@ import (
 
 // DecodeImportStream разбирает IPYNB по полям и ячейкам, без копии исходного документа целиком.
 func DecodeImportStream(ctx context.Context, input io.ReadSeeker) (domain.Document, []domain.Cell, int, error) {
-	return decodeImportStream(ctx, input, 128<<20)
+	return decodeImportStream(ctx, input, domain.MaxNotebookBytes)
 }
 
 func decodeImportStream(ctx context.Context, input io.ReadSeeker, maxBytes int) (domain.Document, []domain.Cell, int, error) {
@@ -38,7 +38,9 @@ func decodeImportStream(ctx context.Context, input io.ReadSeeker, maxBytes int) 
 	if _, err = input.Seek(0, io.SeekStart); err != nil {
 		return doc, nil, 0, err
 	}
-	decoder := json.NewDecoder(&importContextReader{ctx: ctx, reader: input})
+	reader := &importContextReader{ctx: ctx, reader: input}
+	decoder := json.NewDecoder(reader)
+	decoder.UseNumber()
 	token, err := decoder.Token()
 	if err != nil || token != json.Delim('{') {
 		return doc, nil, 0, errors.New("expected IPYNB object")
@@ -81,8 +83,8 @@ func decodeImportStream(ctx context.Context, input io.ReadSeeker, maxBytes int) 
 	if _, err = decoder.Token(); err != nil {
 		return doc, nil, 0, err
 	}
-	if _, err = decoder.Token(); !errors.Is(err, io.EOF) {
-		return doc, nil, 0, errors.New("trailing IPYNB data")
+	if err = checkImportTrailer(io.MultiReader(decoder.Buffered(), reader)); err != nil {
+		return doc, nil, 0, err
 	}
 	if string(take(fields, "nbformat")) != "4" {
 		return doc, nil, 0, errors.New("expected nbformat 4")
@@ -105,6 +107,25 @@ func decodeImportStream(ctx context.Context, input io.ReadSeeker, maxBytes int) 
 	return doc, cells, skipped, nil
 }
 
+// checkImportTrailer читает пробелы после JSON без разрастания буфера json.Decoder.
+func checkImportTrailer(r io.Reader) error {
+	buffered := bufio.NewReaderSize(r, 64<<10)
+	for {
+		b, err := buffered.ReadByte()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch b {
+		case ' ', '\t', '\r', '\n':
+		default:
+			return errors.New("trailing IPYNB data")
+		}
+	}
+}
+
 func decodeImportCells(decoder *json.Decoder, remaining *int) ([]domain.Cell, []int64, int, error) {
 	value, err := decoder.Token()
 	if err != nil || value != json.Delim('[') {
@@ -114,16 +135,12 @@ func decodeImportCells(decoder *json.Decoder, remaining *int) ([]domain.Cell, []
 	seen := map[string]bool{}
 	var skipped int
 	for index := 0; decoder.More(); index++ {
-		if index >= 1000 {
+		if index >= domain.MaxCells {
 			return nil, nil, 0, domain.ErrTooLarge
 		}
-		var raw json.RawMessage
-		if err = decoder.Decode(&raw); err != nil {
+		var item any
+		if err = decoder.Decode(&item); err != nil {
 			return nil, nil, 0, err
-		}
-		item, decodeErr := decodeJSONValue(raw)
-		if decodeErr != nil {
-			return nil, nil, 0, decodeErr
 		}
 		fields, ok := item.(map[string]any)
 		if !ok {
@@ -145,7 +162,7 @@ func decodeImportCells(decoder *json.Decoder, remaining *int) ([]domain.Cell, []
 		if err = sourceValue.decode(fields["source"]); err != nil {
 			return nil, nil, 0, fmt.Errorf("cells[%d]: %w", index, err)
 		}
-		if len(sourceValue) > 64<<10 {
+		if len(sourceValue) > domain.MaxSourceBytes {
 			return nil, nil, 0, domain.ErrTooLarge
 		}
 		fields["source"] = string(sourceValue)
@@ -154,15 +171,26 @@ func decodeImportCells(decoder *json.Decoder, remaining *int) ([]domain.Cell, []
 				return nil, nil, 0, fmt.Errorf("cells[%d]: execution_count must be an int64 or null", index)
 			}
 		}
-		normalized, canonicalErr := canonicalValue(fields, *remaining)
+		if err = canonicalBudget(fields, remaining); err != nil {
+			return nil, nil, 0, fmt.Errorf("cells[%d]: %w", index, err)
+		}
+		delete(fields, "source")
+		normalized, canonicalErr := normalize(fields)
 		if canonicalErr != nil {
 			return nil, nil, 0, fmt.Errorf("cells[%d]: %w", index, canonicalErr)
 		}
-		cell, cellErr := decodeCell(normalized, seen, true)
+		encoded, encodeErr := json.Marshal(normalized)
+		if encodeErr != nil {
+			return nil, nil, 0, fmt.Errorf("cells[%d]: %w", index, encodeErr)
+		}
+		parsed, parseErr := object(encoded)
+		if parseErr != nil {
+			return nil, nil, 0, fmt.Errorf("cells[%d]: %w", index, parseErr)
+		}
+		cell, cellErr := decodeCellFields(parsed, seen, true, string(sourceValue))
 		if cellErr != nil {
 			return nil, nil, 0, fmt.Errorf("cells[%d]: %w", index, cellErr)
 		}
-		*remaining -= len(normalized)
 		cells = append(cells, cell)
 	}
 	if _, err = decoder.Token(); err != nil {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	notebook "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/observability"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 	"github.com/google/uuid"
@@ -162,7 +163,7 @@ func (s *Store) Admit(ctx context.Context, owner int64, sid uuid.UUID, r domain.
 	if e != nil {
 		return prior, e
 	}
-	if len(code) > 65536 {
+	if len(code) > notebook.MaxSourceBytes {
 		return prior, domain.ErrInvalid
 	}
 	hash := sha256.Sum256([]byte(code))

@@ -144,8 +144,6 @@ class Control(rpc.ControlServicer):
             ).model_dump()
         except ValidationError:
             raise AgentError(400, "invalid execution") from None
-        if len(request.code.encode()) > CHUNK:
-            raise AgentError(400, "source limit exceeded")
         value = self.agent.accept({**command, "kind": "execute"})
         async for frame in result_frames(value):
             yield frame

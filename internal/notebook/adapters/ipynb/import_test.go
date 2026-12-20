@@ -94,10 +94,10 @@ func TestDecodeImportLimits(t *testing.T) {
 		tooLarge bool
 	}{
 		{"", 0, false},
-		{strings.TrimSuffix(strings.Repeat(`{"cell_type":"raw"},`, 1000), ","), 1000, false},
-		{strings.TrimSuffix(strings.Repeat(`{"cell_type":"raw"},`, 1001), ","), 0, true},
-		{`{"cell_type":"code","source":"` + strings.Repeat("я", 32768) + `"}`, 0, false},
-		{`{"cell_type":"code","source":"` + strings.Repeat("я", 32768) + `x"}`, 0, true},
+		{strings.TrimSuffix(strings.Repeat(`{"cell_type":"raw"},`, domain.MaxCells), ","), domain.MaxCells, false},
+		{strings.TrimSuffix(strings.Repeat(`{"cell_type":"raw"},`, domain.MaxCells+1), ","), 0, true},
+		{`{"cell_type":"code","source":"` + strings.Repeat("я", domain.MaxSourceBytes/2) + `"}`, 0, false},
+		{`{"cell_type":"code","source":"` + strings.Repeat("я", domain.MaxSourceBytes/2) + `x"}`, 0, true},
 	} {
 		_, _, skipped, err := DecodeImport(importDocument(tc.cells))
 		if tc.tooLarge {

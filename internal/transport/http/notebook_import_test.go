@@ -32,7 +32,7 @@ func importHTTP(t *testing.T) (http.Handler, *MockRepository, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, nil, usecase.WithImportDecoder(ipynb.DecodeImport))
+	uc := usecase.NewNotebookUsecase(repo, usecase.NoActiveSessions{}, nil, usecase.WithImportDecoder(ipynb.DecodeImport), usecase.WithImportStream(ipynb.DecodeImportStream))
 	h, err := newWorkspaceTestRouter(WorkspaceHandlers{NotebookHandler: notebookdelivery.NewHandler(uc)}, tokens, allowSessions{}, "test-key")
 	if err != nil {
 		t.Fatal(err)
@@ -181,5 +181,37 @@ func TestImportNotebookChunkedEpilogueLimit(t *testing.T) {
 		if res.Code != tc.status {
 			t.Fatalf("total=%d status=%d body=%s", tc.length, res.Code, res.Body)
 		}
+	}
+}
+
+func TestImportNotebookCellLimitsHTTP(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		source string
+		count  int
+		status int
+	}{
+		{"граница", `["` + strings.Repeat("я", domain.MaxSourceBytes/2) + `",""]`, domain.MaxCells, 201},
+		{"лишняя ячейка", `"x"`, domain.MaxCells + 1, 413},
+		{"лишний байт", `"` + strings.Repeat("a", domain.MaxSourceBytes+1) + `"`, 1, 413},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h, repo, access := importHTTP(t)
+			raw := `{"nbformat":4,"nbformat_minor":5,"metadata":{},"cells":[{"cell_type":"markdown","source":` + test.source + `}` +
+				strings.Repeat(`,{"cell_type":"raw"}`, test.count-1) + `]}`
+			if test.status == 201 {
+				repo.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, n domain.Notebook) (domain.Notebook, error) {
+					if len(n.Cells) != 1 || len(n.Cells[0].Source) != domain.MaxSourceBytes {
+						t.Fatal("исходный текст потерян при декодировании")
+					}
+					n.ID = 42
+					return n, nil
+				})
+			}
+			body, ct := importMultipart(t, [2]string{"name", "Limits"}, [2]string{"file", raw})
+			if res := serveRouter(h, importRequest(bytes.NewReader(body), ct, access)); res.Code != test.status {
+				t.Fatalf("status=%d body=%s", res.Code, res.Body)
+			}
+		})
 	}
 }

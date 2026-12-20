@@ -16,3 +16,10 @@ func TestCommandUsesUTF8WithoutUnnecessaryHTMLEscaping(t *testing.T) {
 		t.Fatal("wire limit ignored")
 	}
 }
+
+func TestCommandAcceptsSourceWithJSONEscapingAtByteLimit(t *testing.T) {
+	code := "#" + strings.Repeat("\x01", (1<<20)-1)
+	if _, err := CommandPayload(Command{ExecutionID: "x", Code: code, TimeoutSeconds: 300}); err != nil {
+		t.Fatal(err)
+	}
+}

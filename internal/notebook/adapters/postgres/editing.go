@@ -91,7 +91,7 @@ func (r *NotebookRepository) Apply(ctx context.Context, id, ownerID int64, expec
 		}
 		n.SizeBytes += delta
 		n.CellsCount++
-		if n.SizeBytes > usecase.MaxNotebookBytes {
+		if n.SizeBytes > domain.MaxNotebookBytes {
 			return result, usecase.ErrTooLarge
 		}
 		if _, err = tx.Exec(ctx, `UPDATE workspace.notebook_cells SET position=position+1 WHERE notebook_id=$1 AND position >= $2`, id, pos); err != nil {
@@ -171,7 +171,7 @@ func (r *NotebookRepository) Apply(ctx context.Context, id, ownerID int64, expec
 			return result, usecase.ErrInvalidDocument
 		}
 	}
-	if n.SizeBytes > usecase.MaxNotebookBytes {
+	if n.SizeBytes > domain.MaxNotebookBytes {
 		return result, usecase.ErrTooLarge
 	}
 	n.PreviewCode, err = preview(ctx, tx, id)
@@ -203,7 +203,7 @@ func preview(ctx context.Context, tx pgx.Tx, id int64) (string, error) {
 
 // publish сохраняет подготовленное изменение внутри транзакции.
 func publish(ctx context.Context, tx pgx.Tx, n domain.Notebook) (string, error) {
-	if n.SizeBytes > usecase.MaxNotebookBytes {
+	if n.SizeBytes > domain.MaxNotebookBytes {
 		return "", usecase.ErrTooLarge
 	}
 	revision := uuid.NewString()

@@ -110,7 +110,7 @@ func createNotebookTx(ctx context.Context, tx pgx.Tx, n domain.Notebook) (domain
 
 // prepare нормализует документ и проверяет размеры перед сохранением.
 func prepare(n *domain.Notebook) error {
-	if len(n.Cells) > usecase.MaxCells {
+	if len(n.Cells) > domain.MaxCells {
 		return usecase.ErrTooManyCells
 	}
 	if err := ipynb.NormalizeFields(&n.Document, n.Cells); err != nil {
@@ -139,7 +139,7 @@ func prepare(n *domain.Notebook) error {
 		}
 	}
 	n.SizeBytes = ipynb.DocumentSize(ipynb.HeaderSize(n.Document), sizes)
-	if n.SizeBytes > usecase.MaxNotebookBytes {
+	if n.SizeBytes > domain.MaxNotebookBytes {
 		return usecase.ErrTooLarge
 	}
 	n.CellsCount = len(n.Cells)

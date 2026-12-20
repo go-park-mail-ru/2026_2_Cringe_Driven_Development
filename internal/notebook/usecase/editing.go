@@ -10,7 +10,7 @@ import (
 
 // ValidateSource проверяет исходник ячейки и его допустимый размер.
 func ValidateSource(source string) error {
-	if len(source) > MaxSourceBytes {
+	if len(source) > domain.MaxSourceBytes {
 		return ErrTooLarge
 	}
 	if !utf8.ValidString(source) || strings.ContainsRune(source, 0) {
@@ -27,13 +27,13 @@ func (uc *NotebookUsecase) AddCell(ctx context.Context, id, ownerID int64, hash 
 	if kind != domain.CellKindCode && kind != domain.CellKindMarkdown {
 		return domain.CellChange{}, ErrInvalidCellKind
 	}
-	limit := MaxCells
+	limit := domain.MaxCells
 	if uc.cellLimit != nil {
-		var err error
-		limit, err = uc.cellLimit(ctx)
+		configured, err := uc.cellLimit(ctx)
 		if err != nil {
 			return domain.CellChange{}, err
 		}
+		limit = min(limit, configured)
 	}
 	r, err := uc.repo.Apply(ctx, id, ownerID, hash, Operation{CellLimit: limit, Kind: Insert, CellID: uc.newID(), CellKind: kind, Source: source, Index: index})
 	return domain.CellChange{Hash: r.Hash, Cell: r.Cell}, err

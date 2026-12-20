@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	notebook "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	D "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -110,7 +111,7 @@ func (s *Store) AdmitBatch(ctx context.Context, owner int64, sid uuid.UUID, r D.
 			return out, D.ErrConflict
 		}
 		previous = position
-		if len(code) > 65536 {
+		if len(code) > notebook.MaxSourceBytes {
 			return out, D.ErrInvalid
 		}
 		hash := sha256.Sum256([]byte(code))

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 )
@@ -30,7 +31,7 @@ func DecodeDocument(raw []byte) (domain.Document, []domain.Cell, error) {
 	if err != nil {
 		return doc, nil, err
 	}
-	return decodeDocument(normalized, nil, 128*1024*1024)
+	return decodeDocument(normalized, nil, domain.MaxNotebookBytes)
 }
 
 // decodeDocument разбирает нормализованные поля. indices задаёт исходные индексы при импорте.
@@ -63,9 +64,6 @@ func decodeDocument(normalized []byte, indices []int, maxBytes int) (domain.Docu
 		return doc, nil, err
 	}
 	doc.Extra = m
-	if len(originals) > 1000 {
-		return doc, nil, domain.ErrTooLarge
-	}
 	cells := make([]domain.Cell, 0, len(originals))
 	seen := map[string]bool{}
 	for i, rawCell := range originals {
@@ -100,6 +98,19 @@ func decodeCell(raw json.RawMessage, seen map[string]bool, importing bool) (doma
 	if err != nil {
 		return c, errors.New("expected cell object")
 	}
+	var src source
+	if err := json.Unmarshal(take(cm, "source"), &src); err != nil {
+		return c, errors.New("source must be a string or an array of strings")
+	}
+	return decodeCellFields(cm, seen, importing, string(src))
+}
+
+// decodeCellFields принимает уже разобранный исходник, чтобы импорт не кодировал его повторно.
+func decodeCellFields(cm map[string]json.RawMessage, seen map[string]bool, importing bool, src string) (domain.Cell, error) {
+	c := domain.Cell{Source: src}
+	if len(c.Source) > domain.MaxSourceBytes {
+		return c, fmt.Errorf("source: %w", domain.ErrTooLarge)
+	}
 	id := take(cm, "id")
 	if !importing || len(id) > 0 {
 		if err := json.Unmarshal(id, &c.ID); err != nil || c.ID == "" || seen[c.ID] || (importing && !importCellID.MatchString(c.ID)) {
@@ -112,14 +123,6 @@ func decodeCell(raw json.RawMessage, seen map[string]bool, importing bool) (doma
 	}
 	if c.Kind != domain.CellKindCode && c.Kind != domain.CellKindMarkdown && c.Kind != "raw" {
 		return c, ErrUnknownCellType
-	}
-	var src source
-	if err := json.Unmarshal(take(cm, "source"), &src); err != nil {
-		return c, errors.New("source must be a string or an array of strings")
-	}
-	c.Source = string(src)
-	if len(c.Source) > 64*1024 {
-		return c, fmt.Errorf("source: %w", domain.ErrTooLarge)
 	}
 	c.Metadata = take(cm, "metadata")
 	if err := splitRuntimeMetadata(&c); err != nil {
@@ -181,18 +184,23 @@ func header(doc domain.Document) map[string]json.RawMessage {
 }
 
 // light собирает поля ячейки без отдельно учитываемых данных.
-func light(c domain.Cell) map[string]json.RawMessage {
+func lightWithoutSource(c domain.Cell) map[string]json.RawMessage {
 	m := copyFields(c.Extra)
-	for _, k := range []string{"outputs", "execution_count", "attachments"} {
+	for _, k := range []string{"source", "outputs", "execution_count", "attachments"} {
 		delete(m, k)
 	}
 	put(m, "id", c.ID)
 	put(m, "cell_type", c.Kind)
-	put(m, "source", c.Source)
 	if len(c.Metadata) > 0 {
 		m["metadata"] = c.Metadata
 	}
 	return m
+}
+
+func light(c domain.Cell) map[string]json.RawMessage {
+	fields := lightWithoutSource(c)
+	put(fields, "source", c.Source)
+	return fields
 }
 
 // NormalizeFields канонизирует хранимые JSON-поля, не загружая другие ячейки.
@@ -218,7 +226,10 @@ func NormalizeFields(doc *domain.Document, cells []domain.Cell) error {
 		if e = splitRuntimeMetadata(c); e != nil {
 			return e
 		}
-		raw, e = json.Marshal(light(*c))
+		if strings.ContainsRune(c.Source, 0) {
+			return errors.New("NUL is not supported by PostgreSQL")
+		}
+		raw, e = json.Marshal(lightWithoutSource(*c))
 		if e != nil {
 			return e
 		}
@@ -257,7 +268,13 @@ func NormalizeFields(doc *domain.Document, cells []domain.Cell) error {
 func HeaderSize(doc domain.Document) int64 { b, _ := json.Marshal(header(doc)); return int64(len(b)) }
 
 // LightSize считает экспортный размер лёгких полей ячейки c в байтах.
-func LightSize(c domain.Cell) int64 { b, _ := json.Marshal(light(c)); return int64(len(b)) }
+func LightSize(c domain.Cell) int64 {
+	b, err := json.Marshal(lightWithoutSource(c))
+	if err != nil {
+		return 0
+	}
+	return int64(len(b) + len(`,"source":`) + jsonStringSize(c.Source))
+}
 
 // DataSizes считает отдельные размеры outputs, execution и attachments ячейки c в байтах.
 func DataSizes(c domain.Cell) (outputs, execution, attachments int64) {
@@ -380,8 +397,10 @@ func RuntimeMetadataOverhead(c domain.Cell) int64 {
 	}
 	c.HasRuntimeMetadata = true
 	c.OutputTruncated = false
-	raw, _ := json.Marshal(runtimeMetadata(c, light(c)))
-	return int64(len(raw)) - LightSize(c) - 5
+	fields := lightWithoutSource(c)
+	raw, _ := json.Marshal(fields)
+	withRuntime, _ := json.Marshal(runtimeMetadata(c, fields))
+	return int64(len(withRuntime) - len(raw) - 5)
 }
 
 // RuntimeMetadataSize считает размер сериализованных метаданных исполнения ячейки c в байтах.

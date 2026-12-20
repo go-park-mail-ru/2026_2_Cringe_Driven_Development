@@ -8,15 +8,6 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 )
 
-// MaxCells ограничивает число блоков в блокноте.
-const MaxCells = 1000
-
-// Лимиты применяются к UTF-8 source и полному сериализованному ipynb в байтах.
-const (
-	MaxSourceBytes   = 64 * 1024
-	MaxNotebookBytes = 128 * 1024 * 1024
-)
-
 var (
 	ErrTooLarge         = domain.ErrTooLarge
 	ErrNotebookConflict = errors.New("notebook content has changed")
