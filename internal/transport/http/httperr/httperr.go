@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/authn"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing"
 	notebookdomain "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	notebookusecase "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/observability"
@@ -56,6 +57,10 @@ func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	if errors.Is(err, authn.ErrInvalidSession) {
 		Write(w, http.StatusUnauthorized, api.ErrorCodeUnauthorized, "authentication required")
+		return
+	}
+	if errors.Is(err, billing.ErrProvider) {
+		Write(w, http.StatusServiceUnavailable, "dependency_unavailable", "payment provider unavailable")
 		return
 	}
 	if errors.Is(err, notebookusecase.ErrUserDirectoryUnavailable) {

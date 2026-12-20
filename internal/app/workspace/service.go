@@ -14,6 +14,8 @@ import (
 	filesv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/files/v1"
 	identityv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/identity/v1"
 	workspacev1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/workspace/v1"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing/yookassa"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/lifecycle"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/migration"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/cursor"
@@ -137,9 +139,13 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	eventService := notebookevents.New(bookStore, store, files, eventStore, key, 15*time.Second)
 	streamContext, stopStreams := context.WithCancel(ctx)
 	defer stopStreams()
+	billingSettings := c.Billing
+	if c.WorkersPaused {
+		billingSettings = billing.Settings{}
+	}
 	api, err := httptransport.NewWorkspaceRouter(httptransport.WorkspaceHandlers{
 		NotebookHandler: notebookdelivery.NewHandler(books),
-		RuntimeHandler:  sessiondelivery.NewHandler(runtime).WithBilling(store, environmentsrpc.NewBilling(control, agent), key),
+		RuntimeHandler:  sessiondelivery.NewHandler(runtime).WithBilling(store, environmentsrpc.NewBilling(control, agent), key).WithSubscriptions(store, billingSettings),
 		Files:           sessiondelivery.NewWorkspaceFileHandler(files),
 		Events:          httptransport.NewNotebookEventsHandler(streamContext, eventService, c.HTTPTimeout),
 	}, verify, c.BFFKey, httpObserver(registry), httpMetrics)
@@ -184,9 +190,23 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	if !c.WorkersPaused {
 		background = append(background, worker.Run, maintainNotebookEvents(registry, eventStore, logger))
 	}
-	return lifecycle.Run(ctx, c.ShutdownTimeout, []lifecycle.Endpoint{
+	endpoints := []lifecycle.Endpoint{
 		lifecycle.HTTP(c.HTTPAddr, httpServer), lifecycle.RPC(c.GRPCAddr, rpcServer), lifecycle.HTTP(c.AdminAddr, lifecycle.Admin(ready, registry, httpMetrics)),
-	}, ready.Stop, background...)
+	}
+	if billingSettings.Shop != "" {
+		payments := billing.Worker{Store: store, Provider: yookassa.New(billingSettings.Shop, c.YooKassaKey, logger), Settings: billingSettings, Logger: logger}
+		background = append(background, payments.Run)
+		if c.YooKassaWebhookAddr != "" {
+			notifications := middleware.RequestID(middleware.ObserveHTTP(middleware.Recover(yookassa.Notifications(payments.ReconcileNotification)), httpObserver(registry), httpMetrics, func(r *http.Request) string {
+				if r.URL.Path == "/webhooks/yookassa" {
+					return "/webhooks/yookassa"
+				}
+				return ""
+			}))
+			endpoints = append(endpoints, lifecycle.HTTP(c.YooKassaWebhookAddr, &http.Server{Handler: notifications, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 12 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0)}))
+		}
+	}
+	return lifecycle.Run(ctx, c.ShutdownTimeout, endpoints, ready.Stop, background...)
 }
 
 // client выбирает перечень повторяемых операций, не включая управление kernel.

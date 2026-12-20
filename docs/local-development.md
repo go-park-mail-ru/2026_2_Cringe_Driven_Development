@@ -317,3 +317,75 @@ OnlineConf перед Workspace. При откате OnlineConf до верси�
 `503 onlineconf_unavailable`. Для проверки измените оба ключа в админке,
 опросите продуктовый метод под той же сессией и повторите операции Workspace.
 Новые значения должны появиться в течение 60 секунд.
+
+## Оплата подписок
+
+Миграция Workspace создаёт таблицы предложений, платежей и автопродления.
+Подтверждённая покупка записывает период в уже используемую учётом квоты
+таблицу прав. Без настроек ЮKassa Workspace запускается как обычно, но
+не принимает новые платежи.
+
+- Для тестового магазина задайте Workspace `YOOKASSA_SHOP_ID`,
+  `YOOKASSA_SECRET_KEY` и фиксированный HTTPS `YOOKASSA_RETURN_URL` страницы BFF.
+  По умолчанию `YOOKASSA_TEST=true`: ответы другого режима не меняют подписку.
+  При переключении магазина завершите сверку его незакрытых намерений:
+  настройки другого магазина или режима эти намерения не обрабатывают.
+- `YOOKASSA_RECURRING=true` включайте только после подключения автоплатежей
+  для магазина и согласования способа получения согласия с фронтендом.
+  Конфигурация чека и фискализации ещё не согласована; запросы не передают
+  объект `receipt`. Перед включением боевого магазина нужно обеспечить
+  согласованный способ формирования чека.
+- `YOOKASSA_WEBHOOK_ADDR` опционально открывает отдельный loopback listener.
+  Для уведомлений `payment.succeeded` и `payment.canceled` проксируйте
+  HTTPS `POST /webhooks/yookassa` на этот listener. Он не использует ключ BFF
+  и не активирует тариф по телу уведомления. Даже без listener обработчик
+  периодически сверяет известные платежи через API.
+- Если создание осталось неопределённым и ID ЮKassa неизвестен, worker
+  повторяет тот же запрос менее 23 часов. Затем API показывает
+  `verification_required`. Не повторяйте создание: неизвестный исход
+  блокирует новую оплату до сверки.
+
+### Сверка неопределённого платежа
+
+Оператор сверяет намерение по `metadata.intent_id` в нужном магазине и режиме.
+Если платёж найден, повторно доставьте уведомление (или передайте идентификаторы
+на внутренний listener в `object.id` и `object.metadata.intent_id`). Сервис
+сам читает платёж из ЮKassa, проверяет привязку и ставит его на сверку. Это
+работает и без исходного уведомления.
+
+Если ЮKassa **подтвердила отсутствие списания и невозможность его позднего
+проведения**, оператор может завершить сверку транзакцией ниже. Одного
+отсутствия платежа в списке недостаточно. В `psql` задайте переменные
+`owner_id` и `intent_id`, полученные из записи намерения.
+
+```sql
+BEGIN;
+SELECT user_id FROM workspace.user_guards WHERE user_id = :'owner_id'::bigint FOR UPDATE;
+WITH released AS (
+    UPDATE workspace.billing_payments
+    SET status = 'failed', confirmation_url = NULL
+    WHERE owner_id = :'owner_id'::bigint AND id = :'intent_id'::uuid
+      AND status = 'pending' AND provider_id IS NULL
+      AND first_attempt <= clock_timestamp() - interval '23 hours'
+    RETURNING owner_id, kind
+), stopped AS (
+    UPDATE workspace.billing_renewals r SET status = 'failed', method_id = ''
+    FROM released p
+    WHERE r.owner_id = p.owner_id AND p.kind = 'renewal' AND r.status = 'processing'
+)
+SELECT count(*) AS released_payments FROM released;
+COMMIT;
+```
+
+При `released_payments = 1` владелец может сделать новую покупку. Ноль означает,
+что запись уже изменилась или ещё не подлежит ручному завершению.
+
+```bash
+go test ./internal/billing/...
+RUNTIME_TEST_DATABASE_URL='<одноразовая PostgreSQL>' go test \
+  ./internal/runtimesession/adapters/postgres -run 'TestSubscriptionTransitions|TestBilling'
+```
+
+Первый набор включает HTTP-заглушку ЮKassa; второй проверяет PostgreSQL,
+повторы, отмену и квоту. Для живой оплаты нужны отдельные данные тестового
+магазина, а для проверки браузерного возврата — BFF.

@@ -6855,6 +6855,668 @@
         }
       }
     },
+    "/billing/plans": {
+      "get": {
+        "operationId": "listBillingPlans",
+        "summary": "Получить каталог тарифов",
+        "tags": [
+          "billing"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный ключ BFF. Проверяется до Bearer.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Каталог месячных тарифов",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPlans"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "free",
+                      "name": "Free",
+                      "monthly_price": {
+                        "amount_minor": 0,
+                        "currency": "RUB"
+                      },
+                      "limit_seconds": 7200,
+                      "resource_profile": {
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648
+                      }
+                    },
+                    {
+                      "id": "lite",
+                      "name": "Lite",
+                      "monthly_price": {
+                        "amount_minor": 85000,
+                        "currency": "RUB"
+                      },
+                      "limit_seconds": 72000,
+                      "resource_profile": {
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648
+                      }
+                    },
+                    {
+                      "id": "pro",
+                      "name": "Pro",
+                      "monthly_price": {
+                        "amount_minor": 320000,
+                        "currency": "RUB"
+                      },
+                      "limit_seconds": 216000,
+                      "resource_profile": {
+                        "vcpu_count": 1,
+                        "memory_bytes": 2147483648
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/BillingDependencyUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/BillingDependencyTimeout"
+          }
+        }
+      }
+    },
+    "/billing/subscription": {
+      "get": {
+        "operationId": "getBillingSubscription",
+        "summary": "Получить действующую подписку",
+        "tags": [
+          "billing"
+        ],
+        "description": "Free возвращается и при отсутствии покупок.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный ключ BFF. Проверяется до Bearer.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Действующая подписка",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingSubscription"
+                },
+                "example": {
+                  "plan": "lite",
+                  "period_start": "2026-12-21T12:05:00Z",
+                  "period_end": "2027-01-21T12:05:00Z",
+                  "paid_until": "2027-01-21T12:05:00Z",
+                  "renewal_status": "scheduled",
+                  "next_charge_at": "2027-01-21T12:05:00Z",
+                  "latest_payment_id": "57b946a2-16bb-4faa-bf35-4ae3ec2c3fb8"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/BillingDependencyUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/BillingDependencyTimeout"
+          }
+        }
+      }
+    },
+    "/billing/plans/{plan}/quote": {
+      "get": {
+        "operationId": "getBillingCheckoutQuote",
+        "summary": "Получить условия перед оплатой",
+        "tags": [
+          "billing"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный ключ BFF. Проверяется до Bearer.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "plan",
+            "in": "path",
+            "description": "Платный тариф.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BillingPaidPlanId"
+            },
+            "example": "lite"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Условия покупки",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingCheckoutQuote"
+                },
+                "examples": {
+                  "purchase": {
+                    "summary": "Покупка Lite с Free",
+                    "value": {
+                      "id": "4022e160-ecdf-44c1-a88e-124cb9cdfbb1",
+                      "plan": "lite",
+                      "limit_seconds": 72000,
+                      "amount_due": {
+                        "amount_minor": 85000,
+                        "currency": "RUB"
+                      },
+                      "renewal_amount": {
+                        "amount_minor": 85000,
+                        "currency": "RUB"
+                      },
+                      "estimated_next_charge_at": "2027-01-21T12:00:00Z",
+                      "expires_at": "2026-12-21T12:15:00Z",
+                      "cancellation_terms": "Отменить можно в любое время. Оплаченный доступ сохраняется до конца периода.",
+                      "replaces_plan": null,
+                      "replaces_period_end": null,
+                      "forfeited_seconds": 0
+                    }
+                  },
+                  "switch": {
+                    "summary": "Смена Lite на Pro",
+                    "value": {
+                      "id": "4022e160-ecdf-44c1-a88e-124cb9cdfbb1",
+                      "plan": "pro",
+                      "limit_seconds": 216000,
+                      "amount_due": {
+                        "amount_minor": 320000,
+                        "currency": "RUB"
+                      },
+                      "renewal_amount": {
+                        "amount_minor": 320000,
+                        "currency": "RUB"
+                      },
+                      "estimated_next_charge_at": "2027-01-21T12:00:00Z",
+                      "expires_at": "2026-12-21T12:15:00Z",
+                      "cancellation_terms": "Отменить можно в любое время. Оплаченный доступ сохраняется до конца периода.",
+                      "replaces_plan": "lite",
+                      "replaces_period_end": "2027-01-06T12:00:00Z",
+                      "forfeited_seconds": 27360
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest",
+            "description": "Некорректный запрос: validation_error."
+          },
+          "409": {
+            "description": "Покупку нельзя начать на этих условиях",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingConflict"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/BillingDependencyUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/BillingDependencyTimeout"
+          }
+        },
+        "description": "Для смены Lite ↔ Pro возвращает полный платёж и остаток старого периода, который сгорит после подтверждения. Текущий тариф купить повторно нельзя."
+      }
+    },
+    "/billing/payments": {
+      "post": {
+        "operationId": "createBillingPayment",
+        "summary": "Создать платёж ЮKassa",
+        "tags": [
+          "billing"
+        ],
+        "description": "Повтор с тем же ключом и телом возвращает текущий статус того же платежа. После сетевого сбоя или 5xx повторить с тем же ключом.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный ключ BFF. Проверяется до Bearer.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Единственный UUID попытки; BFF сохраняет его для повторов.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "ac472573-c80b-4ce9-a703-7438f55c8733"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Создано намерение оплаты",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPayment"
+                },
+                "example": {
+                  "id": "57b946a2-16bb-4faa-bf35-4ae3ec2c3fb8",
+                  "kind": "purchase",
+                  "plan": "lite",
+                  "amount": {
+                    "amount_minor": 85000,
+                    "currency": "RUB"
+                  },
+                  "status": "pending",
+                  "confirmation_url": "https://pay.example.com/confirm"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Повтор: актуальное состояние прежнего платежа",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPayment"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest",
+            "description": "Некорректный запрос: validation_error."
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "Предложение не найдено или принадлежит другому пользователю: not_found."
+          },
+          "409": {
+            "description": "Покупку нельзя начать на этих условиях",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingConflict"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/BillingDependencyUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/BillingDependencyTimeout"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingCreatePayment"
+              },
+              "example": {
+                "quote_id": "4022e160-ecdf-44c1-a88e-124cb9cdfbb1",
+                "auto_renew": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/billing/payments/{payment_id}": {
+      "get": {
+        "operationId": "getBillingPayment",
+        "summary": "Получить состояние платежа",
+        "tags": [
+          "billing"
+        ],
+        "description": "Возврат из ЮKassa не подтверждает оплату.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный ключ BFF. Проверяется до Bearer.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "payment_id",
+            "in": "path",
+            "description": "Внутренний ID платежа.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "57b946a2-16bb-4faa-bf35-4ae3ec2c3fb8"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Последнее подтверждённое состояние",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPayment"
+                },
+                "example": {
+                  "id": "57b946a2-16bb-4faa-bf35-4ae3ec2c3fb8",
+                  "kind": "purchase",
+                  "plan": "lite",
+                  "amount": {
+                    "amount_minor": 85000,
+                    "currency": "RUB"
+                  },
+                  "status": "succeeded",
+                  "confirmation_url": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest",
+            "description": "Некорректный запрос: validation_error."
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "Платёж не найден или принадлежит другому пользователю: not_found."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/BillingDependencyUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/BillingDependencyTimeout"
+          }
+        }
+      }
+    },
+    "/billing/subscription/renewal": {
+      "delete": {
+        "operationId": "cancelBillingRenewal",
+        "summary": "Отменить автопродление",
+        "tags": [
+          "billing"
+        ],
+        "description": "Отключает будущие списания, не сокращая оплаченный период. Повтор возвращает текущую подписку.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-BFF-Key",
+            "in": "header",
+            "description": "Обязательный ключ BFF. Проверяется до Bearer.",
+            "required": true,
+            "example": "<bff-key>",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Подписка после отключения будущих списаний",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "example": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingSubscription"
+                },
+                "example": {
+                  "plan": "lite",
+                  "period_start": "2026-12-21T12:05:00Z",
+                  "period_end": "2027-01-21T12:05:00Z",
+                  "paid_until": "2027-01-21T12:05:00Z",
+                  "renewal_status": "canceled",
+                  "next_charge_at": null,
+                  "latest_payment_id": "57b946a2-16bb-4faa-bf35-4ae3ec2c3fb8"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/BillingDependencyUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/BillingDependencyTimeout"
+          }
+        }
+      }
+    },
     "/notebooks/{id}/events": {
       "post": {
         "operationId": "subscribeNotebookEvents",
@@ -10460,6 +11122,327 @@
         ],
         "additionalProperties": false
       },
+      "BillingPlanId": {
+        "type": "string",
+        "enum": [
+          "free",
+          "lite",
+          "pro"
+        ]
+      },
+      "BillingPaidPlanId": {
+        "type": "string",
+        "enum": [
+          "lite",
+          "pro"
+        ]
+      },
+      "BillingMoney": {
+        "type": "object",
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Сумма в копейках."
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "RUB"
+            ]
+          }
+        },
+        "required": [
+          "amount_minor",
+          "currency"
+        ],
+        "additionalProperties": false
+      },
+      "BillingPlan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BillingPlanId"
+          },
+          "name": {
+            "type": "string",
+            "description": "Название тарифа."
+          },
+          "monthly_price": {
+            "$ref": "#/components/schemas/BillingMoney"
+          },
+          "limit_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Лимит исполнения в секундах."
+          },
+          "resource_profile": {
+            "$ref": "#/components/schemas/BillingResourceProfile"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "monthly_price",
+          "limit_seconds",
+          "resource_profile"
+        ],
+        "additionalProperties": false
+      },
+      "BillingPlans": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingPlan"
+            },
+            "description": "Тарифы в порядке Free, Lite, Pro."
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "BillingCheckoutQuote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ID предложения, привязанного к владельцу и условиям.",
+            "format": "uuid"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/BillingPaidPlanId"
+          },
+          "limit_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Лимит нового периода в секундах."
+          },
+          "amount_due": {
+            "$ref": "#/components/schemas/BillingMoney"
+          },
+          "renewal_amount": {
+            "$ref": "#/components/schemas/BillingMoney",
+            "description": "Цена следующего списания при подключении автопродления; не показывать как будущее списание при estimated_next_charge_at: null."
+          },
+          "estimated_next_charge_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Оценка при оплате сейчас. null — автопродление недоступно; точное время только в подписке.",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "description": "Исключительный срок действия предложения.",
+            "format": "date-time"
+          },
+          "cancellation_terms": {
+            "type": "string",
+            "description": "Условия отмены для подтверждения."
+          },
+          "replaces_plan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Заменяемый платный тариф (lite или pro); null при покупке с Free."
+          },
+          "replaces_period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Текущий конец оплаченного периода; null при покупке с Free."
+          },
+          "forfeited_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Остаток времени заменяемого периода на момент расчёта; 0 при покупке с Free."
+          }
+        },
+        "required": [
+          "id",
+          "plan",
+          "limit_seconds",
+          "amount_due",
+          "renewal_amount",
+          "estimated_next_charge_at",
+          "expires_at",
+          "cancellation_terms",
+          "replaces_plan",
+          "replaces_period_end",
+          "forfeited_seconds"
+        ],
+        "additionalProperties": false
+      },
+      "BillingCreatePayment": {
+        "type": "object",
+        "properties": {
+          "quote_id": {
+            "type": "string",
+            "description": "ID серверного предложения.",
+            "format": "uuid"
+          },
+          "auto_renew": {
+            "type": "boolean",
+            "description": "Явное согласие на ежемесячные списания на условиях предложения; false — разовая покупка периода."
+          }
+        },
+        "required": [
+          "quote_id",
+          "auto_renew"
+        ],
+        "additionalProperties": false
+      },
+      "BillingPayment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Внутренний ID, не идентификатор ЮKassa.",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "purchase",
+              "renewal"
+            ]
+          },
+          "plan": {
+            "$ref": "#/components/schemas/BillingPaidPlanId"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/BillingMoney"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "verification_required",
+              "succeeded",
+              "canceled",
+              "failed"
+            ],
+            "description": "pending — создание, ожидание подтверждения или сверка; verification_required — окно повтора истекло, результат неизвестен, нужен оператор; succeeded — подтверждён и применён; canceled — отменён; failed — окончательный отказ без применения. Временная ошибка не является failed."
+          },
+          "confirmation_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "HTTPS URL ЮKassa только для ожидающей покупки, требующей действия пользователя. Иначе null.",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "plan",
+          "amount",
+          "status",
+          "confirmation_url"
+        ],
+        "additionalProperties": false
+      },
+      "BillingSubscription": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/BillingPlanId"
+          },
+          "period_start": {
+            "type": "string",
+            "description": "Включительная граница периода квоты.",
+            "format": "date-time"
+          },
+          "period_end": {
+            "type": "string",
+            "description": "Исключительная граница периода квоты.",
+            "format": "date-time"
+          },
+          "paid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Конец оплаченного доступа; для Free null.",
+            "format": "date-time"
+          },
+          "renewal_status": {
+            "type": "string",
+            "enum": [
+              "off",
+              "scheduled",
+              "processing",
+              "canceled",
+              "failed"
+            ],
+            "description": "off — нет автопродления; scheduled — назначено; processing — начато; canceled — отменено владельцем; failed — отказ продления, пока оплаченное право действует."
+          },
+          "next_charge_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Фактически запланированное списание; не null только при scheduled.",
+            "format": "date-time"
+          },
+          "latest_payment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Последний платёж владельца, включая продление; null при отсутствии. Незавершённый платёж имеет приоритет.",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "plan",
+          "period_start",
+          "period_end",
+          "paid_until",
+          "renewal_status",
+          "next_charge_at",
+          "latest_payment_id"
+        ],
+        "additionalProperties": false
+      },
+      "BillingConflict": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "billing_quote_stale",
+              "billing_plan_unavailable",
+              "billing_payment_in_progress",
+              "billing_idempotency_conflict",
+              "billing_recurring_unavailable"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Безопасное пояснение без данных провайдера."
+          },
+          "request_id": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      },
       "WorkspaceFileEntry": {
         "type": "object",
         "additionalProperties": false,
@@ -11748,6 +12731,26 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/RuntimeError"
+            }
+          }
+        }
+      },
+      "BillingDependencyUnavailable": {
+        "description": "Зависимость недоступна.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BillingDependencyTimeout": {
+        "description": "Истёк срок ожидания зависимости.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
             }
           }
         }
