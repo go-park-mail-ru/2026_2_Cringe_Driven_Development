@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	notebook "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	D "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 )
 
@@ -159,5 +160,31 @@ func TestTerminalAdmissionReplySchedulesOutputWithoutEvents(t *testing.T) {
 	var count int
 	if err = pool.QueryRow(ctx, "SELECT count(*) FROM workspace.runtime_projections WHERE session_id=$1 AND execution_id=$2", v.ID, x.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatal("silent execution projection lost", count, err)
+	}
+}
+
+func TestAdmitLargeCellAloneAndInBatch(t *testing.T) {
+	store, pool, owner, nb := integrationStore(t)
+	ctx := t.Context()
+	code := "#" + strings.Repeat("x", notebook.MaxSourceBytes-1)
+	if _, err := pool.Exec(ctx, "UPDATE workspace.notebook_cells SET source=$1 WHERE notebook_id=$2 AND cell_id IN ('a', 'b')", code, nb); err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.Start(ctx, newSession(owner, nb))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := sha256.Sum256([]byte(code))
+	sourceHash := hex.EncodeToString(hash[:])
+	if _, err = store.Admit(ctx, owner, session.ID, D.ExecuteRequest{
+		ExecutionID: "large-single", CellID: "a", SourceHash: sourceHash, TimeoutSeconds: 30,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := store.AdmitBatch(ctx, owner, session.ID, D.BatchRequest{
+		RequestID: "large-batch", Cells: []D.BatchCell{{CellID: "b", SourceHash: sourceHash}}, TimeoutSeconds: 30,
+	})
+	if err != nil || len(batch.ExecutionIDs) != 1 {
+		t.Fatalf("batch executions=%d error=%v", len(batch.ExecutionIDs), err)
 	}
 }

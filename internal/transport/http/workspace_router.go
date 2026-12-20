@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/authn"
-	notebookusecase "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
+	notebook "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/api"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httperr"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/middleware"
@@ -53,7 +53,7 @@ func NewWorkspaceRouter(handlers WorkspaceHandlers, verifier authn.SessionVerifi
 		Middlewares:      []workspaceapi.MiddlewareFunc{middleware.Validator(spec, BaseURL)},
 		ErrorHandlerFunc: httperr.RequestError,
 	})
-	bounded := workspaceRequestLimit(middleware.BodyLimit(router, notebookusecase.MaxSourceBytes, BaseURL+"/notebooks"))
+	bounded := workspaceRequestLimit(middleware.BodyLimit(router, notebook.MaxSourceBytes, BaseURL+"/notebooks"))
 	handler := security.S2S(bffKey, BaseURL)(security.AuthenticateWorkspace(verifier)(
 		bulkNotebookTransfers(middleware.CellComments(BaseURL)(middleware.NotebookImport(BaseURL)(bounded))),
 	))

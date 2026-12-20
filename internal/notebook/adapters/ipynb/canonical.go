@@ -16,7 +16,7 @@ import (
 // объектов, UTF-8 и десятичные числа без экспоненты и незначащих хвостовых нулей.
 // Нормализация чисел делает учёт размера независимым от записи чисел в jsonb.
 func CanonicalJSON(raw []byte) (json.RawMessage, error) {
-	return CanonicalJSONLimit(raw, 128*1024*1024)
+	return CanonicalJSONLimit(raw, domain.MaxNotebookBytes)
 }
 
 // CanonicalJSONLimit проверяет полный закодированный размер до раскрытия чисел
@@ -181,6 +181,26 @@ func decimalLayout(n json.Number) (digits string, point int, negative bool, err 
 	return digits, point, negative, nil
 }
 
+// jsonStringSize считает размер JSON-строки с HTML-экранированием encoding/json.
+func jsonStringSize(s string) int {
+	size := 2
+	for len(s) > 0 {
+		r, width := utf8.DecodeRuneInString(s)
+		s = s[width:]
+		n := width
+		switch {
+		case r == utf8.RuneError && width == 1:
+			n = 6
+		case r == '"' || r == '\\' || r == '\n' || r == '\r' || r == '\t' || r == '\b' || r == '\f':
+			n = 2
+		case r < 0x20 || r == '<' || r == '>' || r == '&' || r == '\u2028' || r == '\u2029':
+			n = 6
+		}
+		size += n
+	}
+	return size
+}
+
 // canonicalBudget вычитает размер сериализации v из оставшегося бюджета в байтах.
 func canonicalBudget(v any, remaining *int) error {
 	spend := func(n int) error {
@@ -199,23 +219,10 @@ func canonicalBudget(v any, remaining *int) error {
 		}
 		return spend(5)
 	case string:
-		if err := spend(2); err != nil {
-			return err
+		if strings.ContainsRune(x, 0) {
+			return errors.New("NUL is not supported by PostgreSQL")
 		}
-		for _, r := range x {
-			n := utf8.RuneLen(r)
-			switch {
-			case r == 0:
-				return errors.New("NUL is not supported by PostgreSQL")
-			case r == '"' || r == '\\' || r == '\n' || r == '\r' || r == '\t' || r == '\b' || r == '\f':
-				n = 2
-			case r < 0x20 || r == '<' || r == '>' || r == '&' || r == '\u2028' || r == '\u2029':
-				n = 6
-			}
-			if err := spend(n); err != nil {
-				return err
-			}
-		}
+		return spend(jsonStringSize(x))
 	case json.Number:
 		digits, point, negative, err := decimalLayout(x)
 		if err != nil {

@@ -25,11 +25,16 @@ func BodyLimit(next http.Handler, maxSourceBytes int, prefix string) http.Handle
 			next.ServeHTTP(w, r)
 			return
 		}
-		if r.ContentLength > MaxRequestBodyBytes {
+		limit := MaxRequestBodyBytes
+		if cellSourceRequest(r, prefix) {
+			// Один байт source может занять шесть байт в JSON (\uXXXX).
+			limit = 6*maxSourceBytes + MaxRequestBodyBytes
+		}
+		if r.ContentLength > int64(limit) {
 			httperr.Write(w, http.StatusRequestEntityTooLarge, api.ValidationError, "request body too large")
 			return
 		}
-		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxRequestBodyBytes))
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(limit)))
 		_ = r.Body.Close()
 		if err != nil {
 			httperr.RequestError(w, r, err)
@@ -47,4 +52,17 @@ func BodyLimit(next http.Handler, maxSourceBytes int, prefix string) http.Handle
 		r.Body = io.NopCloser(bytes.NewReader(data))
 		next.ServeHTTP(w, r)
 	})
+}
+
+// cellSourceRequest находит только создание и редактирование исходника ячейки.
+func cellSourceRequest(r *http.Request, prefix string) bool {
+	_, rest, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, prefix+"/"), "/")
+	if !ok {
+		return false
+	}
+	if r.Method == http.MethodPost {
+		return rest == "content/cells"
+	}
+	cellID, ok := strings.CutPrefix(rest, "content/cells/")
+	return r.Method == http.MethodPatch && ok && cellID != "" && !strings.Contains(cellID, "/")
 }

@@ -15,7 +15,7 @@ var importCellID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 // DecodeImport проверяет байты IPYNB, возвращает документ, сохраняемые ячейки
 // и число пропущенных raw-ячеек. Превышение лимита даёт domain.ErrTooLarge.
 func DecodeImport(raw []byte) (domain.Document, []domain.Cell, int, error) {
-	return decodeImport(raw, 128*1024*1024)
+	return decodeImport(raw, domain.MaxNotebookBytes)
 }
 
 // decodeImport применяет общий бюджет maxBytes к входу и результату.

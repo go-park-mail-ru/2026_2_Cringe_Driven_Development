@@ -3,7 +3,9 @@
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+MAX_SOURCE_BYTES = 1 << 20
 
 ExecutionID = Annotated[str, Field(min_length=1, max_length=128)]
 
@@ -18,8 +20,16 @@ class Execute(Command):
     """Описывает команду исполнения кода в Python kernel."""
 
     execution_id: ExecutionID
-    code: str = Field(max_length=1024 * 1024)
+    code: str = Field(max_length=MAX_SOURCE_BYTES)
     timeout_seconds: float = Field(default=300, ge=1, le=86400)
+
+    @field_validator("code")
+    @classmethod
+    def validate_source_bytes(cls, code: str) -> str:
+        """Проверьте размер исходника в байтах UTF-8."""
+        if len(code.encode()) > MAX_SOURCE_BYTES:
+            raise ValueError("source limit exceeded")
+        return code
 
 
 class Inspect(Command):

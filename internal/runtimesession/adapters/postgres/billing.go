@@ -229,13 +229,7 @@ func (s *Store) UsageSummary(ctx context.Context, owner int64) (D.UsageSnapshot,
 	if err = usageSnapshot(ctx, tx, owner, time.Time{}, nil, &out); err != nil {
 		return out, err
 	}
-	rows, err := tx.Query(ctx, usageProjection+` FROM workspace.runtime_usage u WHERE u.owner_id=$1 AND u.started_at<=$2
- AND u.ready_at IS NOT NULL AND (u.ended_at IS NULL OR u.ended_at>$3)
- ORDER BY u.started_at DESC,u.session_id DESC`, owner, out.AsOf, out.Period.Start)
-	if err != nil {
-		return out, err
-	}
-	out.Rows, err = readUsageRows(rows)
+	out.Rows, err = currentUsageRows(ctx, tx, owner, out.AsOf, out.Period.Start)
 	if err != nil {
 		return out, err
 	}
@@ -246,10 +240,22 @@ func (s *Store) UsageSummary(ctx context.Context, owner int64) (D.UsageSnapshot,
 	} else if !errors.Is(err, D.ErrNotFound) {
 		return out, err
 	}
-	if err = capUsageRows(ctx, tx, owner, out.AsOf, out.Rows); err != nil {
-		return out, err
-	}
 	return out, tx.Commit(ctx)
+}
+
+// currentUsageRows читает интервалы действующего периода под барьером владельца.
+func currentUsageRows(ctx context.Context, tx pgx.Tx, owner int64, asOf, start time.Time) ([]D.UsageRow, error) {
+	rows, err := tx.Query(ctx, usageProjection+` FROM workspace.runtime_usage u WHERE u.owner_id=$1 AND u.started_at<=$2
+ AND u.ready_at IS NOT NULL AND (u.ended_at IS NULL OR u.ended_at>$3)
+ ORDER BY u.started_at DESC,u.session_id DESC`, owner, asOf, start)
+	if err != nil {
+		return nil, err
+	}
+	result, err := readUsageRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	return result, capUsageRows(ctx, tx, owner, asOf, result)
 }
 
 // readUsageRows читает интервалы и освобождает результат запроса.

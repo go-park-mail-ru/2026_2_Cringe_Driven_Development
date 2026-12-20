@@ -61,19 +61,33 @@ func (s *Store) BillingQuote(ctx context.Context, owner int64, planID string, re
 	if err != nil {
 		return q, err
 	}
-	if p.Plan != "free" {
+	if p.Plan == plan.ID {
 		return q, billing.PlanUnavailable
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM workspace.billing_quotes WHERE owner_id=$1 AND expires_at <= $2`, owner, now.Add(-24*time.Hour)); err != nil {
 		return q, err
 	}
 	q = billing.Quote{ID: uuid.New(), Plan: plan, ExpiresAt: now.Add(15 * time.Minute)}
+	var replacesStart *time.Time
+	if p.Plan != "free" {
+		replacesStart = &p.Start
+		q.ReplacesPlan, q.ReplacesPeriodEnd = &p.Plan, &p.End
+		rows, usageErr := currentUsageRows(ctx, tx, owner, now, p.Start)
+		if usageErr != nil {
+			return q, usageErr
+		}
+		var used time.Duration
+		for _, row := range rows {
+			used += row.Billed(p.Start, p.End, now)
+		}
+		q.ForfeitedSeconds = max(0, int64(p.Limit/time.Second-used/time.Second))
+	}
 	if recurring {
 		estimate := billing.MonthEnd(now)
 		q.EstimatedNextChargeAt = &estimate
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO workspace.billing_quotes(id,owner_id,plan,amount,recurring,expires_at)
- VALUES($1,$2,$3,$4,$5,$6)`, q.ID, owner, plan.ID, plan.Price, recurring, q.ExpiresAt)
+	_, err = tx.Exec(ctx, `INSERT INTO workspace.billing_quotes(id,owner_id,plan,amount,recurring,expires_at,replaces_period_start)
+ VALUES($1,$2,$3,$4,$5,$6,$7)`, q.ID, owner, plan.ID, plan.Price, recurring, q.ExpiresAt, replacesStart)
 	if err != nil {
 		return q, err
 	}
@@ -111,11 +125,12 @@ func (s *Store) CreateBillingPayment(ctx context.Context, owner int64, quote, ke
 	}
 	var recurring, used, pending bool
 	var expires time.Time
-	err = tx.QueryRow(ctx, `SELECT q.plan,q.amount,q.recurring,q.expires_at,
+	var replacesStart *time.Time
+	err = tx.QueryRow(ctx, `SELECT q.plan,q.amount,q.recurring,q.expires_at,q.replaces_period_start,
  EXISTS(SELECT 1 FROM workspace.billing_payments WHERE quote_id=q.id),
  EXISTS(SELECT 1 FROM workspace.billing_payments WHERE owner_id=$2 AND status='pending')
  FROM workspace.billing_quotes q WHERE q.id=$1 AND q.owner_id=$2`, quote, owner).
-		Scan(&payment.Plan, &payment.Amount, &recurring, &expires, &used, &pending)
+		Scan(&payment.Plan, &payment.Amount, &recurring, &expires, &replacesStart, &used, &pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return payment, false, billing.ErrNotFound
 	}
@@ -138,15 +153,16 @@ func (s *Store) CreateBillingPayment(ctx context.Context, owner int64, quote, ke
 	if err != nil {
 		return payment, false, err
 	}
-	if scheduled && cfg.Recurring {
-		return payment, false, billing.PlanUnavailable
-	}
 	period, err := periodAt(ctx, tx, owner, now)
 	if err != nil {
 		return payment, false, err
 	}
-	if period.Plan != "free" {
+	if period.Plan == payment.Plan || period.Plan == "free" && scheduled && cfg.Recurring {
 		return payment, false, billing.PlanUnavailable
+	}
+	if replacesStart == nil && period.Plan != "free" ||
+		replacesStart != nil && (period.Plan == "free" || !period.Start.Equal(*replacesStart)) {
+		return payment, false, billing.QuoteStale
 	}
 	payment, err = scanPayment(tx.QueryRow(ctx, `INSERT INTO workspace.billing_payments
  (id,owner_id,quote_id,idempotency_key,plan,kind,amount,auto_renew,shop,test,return_url,created_at,next_check,request_id)
@@ -314,6 +330,14 @@ func (s *Store) ApplyPayment(ctx context.Context, p billing.Payment, remote bill
 		return err
 	}
 	end := billing.MonthEnd(now)
+	if p.Kind == "purchase" {
+		// Владелец уже заблокирован; старый оплаченный интервал остаётся в истории расхода.
+		_, err = tx.Exec(ctx, `UPDATE workspace.runtime_entitlements SET ends_at=$2
+ WHERE owner_id=$1 AND starts_at<$2 AND ends_at>$2`, p.Owner, now)
+		if err != nil {
+			return err
+		}
+	}
 	if err = AddPaidPeriod(ctx, tx, p.Owner, p.Plan, now, end); err != nil {
 		return err
 	}

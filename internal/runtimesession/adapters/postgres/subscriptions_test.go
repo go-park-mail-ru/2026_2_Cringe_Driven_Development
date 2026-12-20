@@ -124,3 +124,83 @@ func TestSubscriptionTransitions(t *testing.T) {
 		})
 	}
 }
+
+// TestBillingSwitch заменяет только подтверждённый период, сохраняя историю расхода.
+func TestBillingSwitch(t *testing.T) {
+	for _, scenario := range []struct {
+		from, to, renewal string
+		price             int
+		limit             time.Duration
+	}{
+		{"lite", "pro", "scheduled", 320000, 60 * time.Hour},
+		{"pro", "lite", "canceled", 85000, 20 * time.Hour},
+	} {
+		t.Run(scenario.from+"_"+scenario.to, func(t *testing.T) {
+			store, db, owner, _ := integrationStore(t)
+			ctx := t.Context()
+			cfg := billing.Settings{Shop: "fake-shop", ReturnURL: "https://app.example.test/billing", Test: true, Recurring: true}
+			now := time.Now().UTC()
+			tx, err := db.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if err = AddPaidPeriod(ctx, tx, owner, scenario.from, now.Add(-time.Hour), now.AddDate(0, 0, 16)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = tx.Exec(ctx, `INSERT INTO workspace.billing_renewals
+ (owner_id,plan,amount,shop,test,method_id,next_charge_at,status) VALUES($1,$2,85000,$3,true,'prior-method',$4,$5)`,
+				owner, scenario.from, cfg.Shop, now.AddDate(0, 0, 16), scenario.renewal); err != nil {
+				t.Fatal(err)
+			}
+			if err = tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			old, err := store.BillingSubscription(ctx, owner, false, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = store.BillingQuote(ctx, owner, scenario.from, true); !errors.Is(err, billing.PlanUnavailable) {
+				t.Fatalf("same plan: %v", err)
+			}
+			for _, status := range []string{"failed", "succeeded"} {
+				q, e := store.BillingQuote(ctx, owner, scenario.to, true)
+				from, _ := billing.FindPlan(scenario.from)
+				if e != nil || q.ReplacesPlan == nil || *q.ReplacesPlan != scenario.from ||
+					q.ReplacesPeriodEnd == nil || !q.ReplacesPeriodEnd.Equal(old.End) ||
+					q.ForfeitedSeconds != int64(from.Limit/time.Second) || q.Plan.Price != scenario.price {
+					t.Fatalf("switch quote: %+v %v", q, e)
+				}
+				p, created, e := store.CreateBillingPayment(ctx, owner, q.ID, uuid.New(), true, cfg)
+				if e != nil || !created || p.Amount != scenario.price {
+					t.Fatalf("switch payment: %+v %v", p, e)
+				}
+				p, ok, e := store.ClaimPayment(ctx, cfg)
+				if e != nil || !ok {
+					t.Fatalf("switch claim: %v %v", ok, e)
+				}
+				remote := billing.ProviderPayment{ID: uuid.NewString(), Saved: true, MethodID: "replacement"}
+				if e = store.ApplyPayment(ctx, p, remote, status); e != nil {
+					t.Fatal(e)
+				}
+				if status == "failed" {
+					sub, e := store.BillingSubscription(ctx, owner, false, cfg)
+					if e != nil || sub.Plan != scenario.from || sub.RenewalStatus != scenario.renewal || !sub.End.Equal(old.End) {
+						t.Fatalf("failed switch: %+v %v", sub, e)
+					}
+				}
+			}
+			sub, err := store.BillingSubscription(ctx, owner, false, cfg)
+			if err != nil || sub.Plan != scenario.to || sub.NextChargeAt == nil || !sub.NextChargeAt.Equal(sub.End) {
+				t.Fatalf("confirmed switch: %+v %v", sub, err)
+			}
+			var previousEnd time.Time
+			if err = db.QueryRow(ctx, `SELECT ends_at FROM workspace.runtime_entitlements WHERE owner_id=$1 AND plan=$2`, owner, scenario.from).Scan(&previousEnd); err != nil || !previousEnd.Equal(sub.Start) {
+				t.Fatalf("previous period ends at %v: %v", previousEnd, err)
+			}
+			if usage, e := store.UsageSummary(ctx, owner); e != nil || usage.Period.Limit != scenario.limit || len(usage.Rows) != 0 {
+				t.Fatalf("replacement quota: %+v %v", usage, e)
+			}
+		})
+	}
+}

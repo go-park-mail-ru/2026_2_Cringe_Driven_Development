@@ -45,7 +45,7 @@ func TestLargeNotebookAccountingAndAutosave(t *testing.T) {
 	}
 	// Обрезаем только байты полезной нагрузки, чтобы канонический экспорт был ровно на лимите.
 	size := ipynb.DocumentSize(ipynb.HeaderSize(doc), []int64{ipynb.CellSize(cells[0]), ipynb.CellSize(cells[1]), ipynb.CellSize(cells[2])})
-	excess := size - usecase.MaxNotebookBytes
+	excess := size - domain.MaxNotebookBytes
 	if excess <= 0 {
 		t.Fatal("fixture must exceed the bound before trimming")
 	}
@@ -58,11 +58,11 @@ func TestLargeNotebookAccountingAndAutosave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n.SizeBytes != usecase.MaxNotebookBytes {
+	if n.SizeBytes != domain.MaxNotebookBytes {
 		t.Fatalf("boundary fixture: %d", n.SizeBytes)
 	}
 	export, err := ipynb.EncodeDocument(n.Document, n.Cells)
-	if err != nil || len(export) != usecase.MaxNotebookBytes {
+	if err != nil || len(export) != domain.MaxNotebookBytes {
 		t.Fatalf("exact boundary export: %d %v", len(export), err)
 	}
 	export = nil

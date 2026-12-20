@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	identityv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/identity/v1"
+	notebook "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/productconfig"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httperr"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/security"
@@ -52,11 +53,11 @@ func effectiveSettings(view ProductView, userID int64) (productconfig.Settings, 
 	if state == Unavailable {
 		return productconfig.Settings{}, false
 	}
-	limit := 1000
+	limit := notebook.MaxCells
 	entry, stateLimit := view.Lookup("bff.notebook_max_cells")
 	var value int
 	if stateLimit == Found && entry.Type == "config" &&
-		json.Unmarshal(entry.Data["value"], &value) == nil && value >= 1 && value <= 1000 {
+		json.Unmarshal(entry.Data["value"], &value) == nil && value >= 1 && value <= notebook.MaxCells {
 		limit = value
 	}
 	return productconfig.Settings{MaxCells: limit, RunAll: enabled || state == Missing}, true

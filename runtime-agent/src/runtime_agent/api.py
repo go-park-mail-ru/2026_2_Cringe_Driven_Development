@@ -12,10 +12,12 @@ from .config import Settings
 from .containers import Containers
 from .journal import Journal
 from .lifecycle import complete_before_cancel
-from .models import AgentError, Assign, Execute, Inspect, StopExecutions
+from .models import MAX_SOURCE_BYTES, AgentError, Assign, Execute, Inspect, StopExecutions
 from .observability import AccessLog
 from .runtime import Agent
 from .workspace_api import install_workspace
+
+MAX_EXECUTION_BODY_BYTES = 6 * MAX_SOURCE_BYTES + 512 * 1024
 
 
 class HTTPGuard:
@@ -36,7 +38,7 @@ class HTTPGuard:
         self.token = token
 
     async def __call__(self, scope, receive, send):
-        """Проверьте Bearer и ограничьте HTTP-тело двумя МиБ.
+        """Проверьте Bearer и примените лимит тела для выбранного маршрута.
 
         Args:
             scope: Структура запроса ASGI.
@@ -57,13 +59,16 @@ class HTTPGuard:
                 return await JSONResponse({"detail": "Invalid runtime token"}, 401)(
                     scope, receive, send
                 )
+        limit = 2 * 1024 * 1024
+        if path == "/executions" and scope["method"] == "POST":
+            limit = MAX_EXECUTION_BODY_BYTES
         body = bytearray()
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
             body.extend(message.get("body", b""))
-            if len(body) > 2 * 1024 * 1024:
+            if len(body) > limit:
                 return await JSONResponse({"detail": "Request body too large"}, 413)(
                     scope, receive, send
                 )

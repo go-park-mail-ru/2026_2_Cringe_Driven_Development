@@ -47,7 +47,7 @@ func TestEditingTransmitsOnlyOperation(t *testing.T) {
 	if err != nil || got.Hash != "next" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	for _, source := range []string{strings.Repeat("a", 65537), strings.Repeat("я", 32769), "\x00", string([]byte{255})} {
+	for _, source := range []string{strings.Repeat("a", domain.MaxSourceBytes+1), strings.Repeat("я", domain.MaxSourceBytes/2+1), "\x00", string([]byte{255})} {
 		if _, err = uc.EditCell(context.Background(), 3, 7, "revision", "cell", source); err == nil {
 			t.Fatal("accepted invalid source")
 		}

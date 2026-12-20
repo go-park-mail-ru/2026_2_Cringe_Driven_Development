@@ -61,7 +61,8 @@ func (h *Handler) GetBillingCheckoutQuote(ctx context.Context, r api.GetBillingC
 	}
 	body := api.BillingCheckoutQuote{Id: q.ID, Plan: api.BillingPaidPlanId(q.Plan.ID), LimitSeconds: int(q.Plan.Limit / time.Second),
 		AmountDue: billingMoney(q.Plan.Price), RenewalAmount: billingMoney(q.Plan.Price), ExpiresAt: q.ExpiresAt.UTC(),
-		EstimatedNextChargeAt: q.EstimatedNextChargeAt, CancellationTerms: "Автопродление можно отключить в любое время. Оплаченный доступ сохраняется до конца периода."}
+		EstimatedNextChargeAt: q.EstimatedNextChargeAt, CancellationTerms: "Автопродление можно отключить в любое время. Оплаченный доступ сохраняется до конца периода.",
+		ReplacesPlan: q.ReplacesPlan, ReplacesPeriodEnd: utcTime(q.ReplacesPeriodEnd), ForfeitedSeconds: q.ForfeitedSeconds}
 	return api.GetBillingCheckoutQuote200JSONResponse{Body: body, Headers: api.GetBillingCheckoutQuote200ResponseHeaders{CacheControl: "no-store"}}, nil
 }
 

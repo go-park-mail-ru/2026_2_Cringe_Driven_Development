@@ -82,6 +82,9 @@ type Quote struct {
 	Plan                  Plan
 	ExpiresAt             time.Time
 	EstimatedNextChargeAt *time.Time
+	ReplacesPlan          *string
+	ReplacesPeriodEnd     *time.Time
+	ForfeitedSeconds      int64
 }
 
 // Subscription отражает действующий период и состояние автопродления.

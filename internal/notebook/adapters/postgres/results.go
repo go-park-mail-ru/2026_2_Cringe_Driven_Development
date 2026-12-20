@@ -45,17 +45,17 @@ func (r *NotebookRepository) SaveResultTx(ctx context.Context, tx pgx.Tx, id, ow
 	if result.SourceVersion == "" {
 		return "", usecase.ErrStaleSource
 	}
-	if len(result.Outputs) > usecase.MaxNotebookBytes {
+	if len(result.Outputs) > domain.MaxNotebookBytes {
 		return "", usecase.ErrTooLarge
 	}
-	outputs, err := ipynb.CanonicalJSONLimit(result.Outputs, usecase.MaxNotebookBytes)
+	outputs, err := ipynb.CanonicalJSONLimit(result.Outputs, domain.MaxNotebookBytes)
 	if errors.Is(err, domain.ErrTooLarge) {
 		return "", usecase.ErrTooLarge
 	}
 	if err != nil {
 		return "", usecase.ErrInvalidDocument
 	}
-	if len(outputs) > usecase.MaxNotebookBytes {
+	if len(outputs) > domain.MaxNotebookBytes {
 		return "", usecase.ErrTooLarge
 	}
 	if err = ipynb.ValidateOutputs(outputs); err != nil {
@@ -95,7 +95,7 @@ func (r *NotebookRepository) SaveResultTx(ctx context.Context, tx pgx.Tx, id, ow
 		runtimeBytes--
 	}
 	n.SizeBytes += o + e - t.outputs - t.execution + runtimeBytes - t.runtimeBytes
-	if n.SizeBytes > usecase.MaxNotebookBytes {
+	if n.SizeBytes > domain.MaxNotebookBytes {
 		return "", usecase.ErrTooLarge
 	}
 	_, err = tx.Exec(ctx, `UPDATE workspace.notebook_cell_data SET outputs=$3,execution_count=$4,output_truncated=$7,has_runtime_metadata=true,runtime_metadata_bytes=$8,has_execution_count=true,outputs_bytes=$5,execution_bytes=$6 WHERE notebook_id=$1 AND cell_id=$2`, id, result.CellID, []byte(outputs), result.ExecutionCount, o, e, result.OutputTruncated, runtimeBytes)

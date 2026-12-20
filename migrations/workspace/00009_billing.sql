@@ -5,6 +5,7 @@ CREATE TABLE workspace.billing_quotes (
     plan text NOT NULL CHECK (plan IN ('lite', 'pro')),
     amount integer NOT NULL CHECK (amount > 0),
     recurring boolean NOT NULL,
+    replaces_period_start timestamptz,
     expires_at timestamptz NOT NULL
 );
 CREATE INDEX billing_quotes_expiry ON workspace.billing_quotes(owner_id,expires_at);

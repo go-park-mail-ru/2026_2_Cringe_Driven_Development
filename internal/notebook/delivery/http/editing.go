@@ -108,7 +108,7 @@ func (h *Handler) AddNotebookCell(ctx context.Context, req api.AddNotebookCellRe
 	result, err := h.uc.AddCell(ctx, req.Id, userID(ctx), hash, domain.CellKind(req.Body.Kind), req.Body.Source, req.Body.Index)
 	if err != nil {
 		switch {
-		case errors.Is(err, usecase.ErrTooManyCells):
+		case errors.Is(err, usecase.ErrTooManyCells), errors.Is(err, usecase.ErrTooLarge):
 			return api.AddNotebookCell413JSONResponse{Code: api.ErrorCodeValidationError, Message: err.Error()}, nil
 		case errors.Is(err, productconfig.ErrUnavailable):
 			return api.AddNotebookCell503JSONResponse{Code: api.ErrorCodeOnlineconfUnavailable, Message: err.Error()}, nil
@@ -135,6 +135,9 @@ func (h *Handler) EditNotebookCell(ctx context.Context, req api.EditNotebookCell
 		return api.EditNotebookCell400JSONResponse{Code: api.NotebookEditingErrorCodeValidationError, Message: err.Error()}, nil
 	}
 	result, err := h.uc.EditCell(ctx, req.Id, userID(ctx), hash, req.CellId, req.Body.Source)
+	if errors.Is(err, usecase.ErrTooLarge) {
+		return api.EditNotebookCell413JSONResponse{Code: api.ErrorCodeValidationError, Message: err.Error()}, nil
+	}
 	if err != nil {
 		status, body := editingError(err)
 		switch status {
