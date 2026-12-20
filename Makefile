@@ -1,4 +1,4 @@
-.PHONY: doctor check-fast check up health logs down local-smoke lint lint-fix test build run docker-build generate contract-tools contract-lint contract-check
+.PHONY: doctor check-fast check up health logs down local-smoke lint lint-fix test build run docker-build generate contract-tools contract-lint contract-check generate-easyjson
 
 BIN_DIR := ./bin
 GO ?= go
@@ -79,8 +79,13 @@ contract-tools: $(REDOCLY)
 contract-lint: $(REDOCLY)
 	$(REDOCLY) lint spec/openapi.json --config spec/redocly.yaml
 
+generate-easyjson:
+	$(GO) tool easyjson -no_std_marshalers -pkg -output_filename internal/notebook/delivery/http/content_json_easyjson.go internal/notebook/delivery/http
+	$(GO) tool easyjson -no_std_marshalers -pkg -output_filename internal/runtimesession/adapters/postgres/records_easyjson.go internal/runtimesession/adapters/postgres
+
 generate: contract-lint onlineconf-http
 	cd internal/transport/http/api && $(GO) tool oapi-codegen -config cfg.yaml ../../../../spec/openapi.json
+	$(MAKE) generate-easyjson
 
 .PHONY: onlineconf-http onlineconf-http-check
 onlineconf-http:
@@ -97,6 +102,15 @@ endef
 
 contract-check: contract-lint onlineconf-http-check
 	$(call check-generated-http,internal/transport/http/api,../../../../spec/openapi.json)
+	$(MAKE) easyjson-check
+
+.PHONY: easyjson-check
+easyjson-check:
+	@temporary="$$(mktemp -d)" || exit; \
+	trap 'rm -rf "$$temporary"' EXIT; \
+	cp -R Makefile go.mod go.sum internal gen migrations "$$temporary" && \
+	$(MAKE) -C "$$temporary" generate-easyjson && \
+	diff -ru internal "$$temporary/internal"
 
 onlineconf-http-check: $(REDOCLY)
 	$(REDOCLY) lint spec/onlineconf/openapi.json --config spec/redocly.yaml

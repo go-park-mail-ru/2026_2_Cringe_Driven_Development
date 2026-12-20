@@ -130,5 +130,5 @@ func (h *Handler) GetSharedNotebookContent(ctx context.Context, req api.GetShare
 	if err != nil {
 		return nil, err
 	}
-	return api.GetSharedNotebookContent200JSONResponse{Body: body, Headers: api.GetSharedNotebookContent200ResponseHeaders{CacheControl: noStore(), ETag: quotedETag(n.Revision)}}, nil
+	return notebookContentJSON(body), nil
 }

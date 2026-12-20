@@ -43,7 +43,7 @@ Frontend берёт определения и примеры из сервисн
 make contract-tools   # npm ci в spec/: Redocly CLI закреплённой версии
 make contract-lint    # проверка структуры, ссылок, примеров и default
 make generate         # contract-lint и генерация Go для общего API и OnlineConf
-make contract-check   # сверка обоих файлов api.gen.go с повторной генерацией
+make contract-check   # сверка файлов api.gen.go и кодеков easyjson с повторной генерацией
 make contract-check-services # проверка сервисных спецификаций и владения маршрутами
 ```
 
