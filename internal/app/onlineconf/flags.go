@@ -19,7 +19,6 @@ const (
 	flagRollout  flagReason = "rollout"
 )
 
-//easyjson:json
 type flagDecision struct {
 	Enabled bool       `json:"enabled"`
 	Reason  flagReason `json:"reason"`

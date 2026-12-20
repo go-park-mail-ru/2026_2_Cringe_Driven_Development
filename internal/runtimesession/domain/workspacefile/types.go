@@ -19,8 +19,6 @@ type Target struct {
 }
 
 // Command описывает один запрос управления файлами. Kind определяет допустимые поля.
-//
-//easyjson:json
 type Command struct {
 	ProtocolVersion int      `json:"protocol_version"`
 	Kind            string   `json:"type"`
@@ -42,8 +40,6 @@ type Command struct {
 }
 
 // Error сохраняет код файлового протокола и безопасные подсказки для клиента.
-//
-//easyjson:json
 type Error struct {
 	Code        string `json:"code"`
 	Message     string `json:"message,omitempty"`
@@ -76,8 +72,6 @@ type Quota struct {
 }
 
 // Directory содержит страницу директории и курсор её ревизии.
-//
-//easyjson:json
 type Directory struct {
 	Path       string  `json:"path"`
 	Items      []Entry `json:"items"`
@@ -89,8 +83,6 @@ type Directory struct {
 }
 
 // Transfer описывает долговечное состояние загрузки или скачивания.
-//
-//easyjson:json
 type Transfer struct {
 	ID          string  `json:"transfer_id"`
 	Direction   string  `json:"direction"`
@@ -107,8 +99,6 @@ type Transfer struct {
 }
 
 // Mutation содержит подтверждение изменения наблюдаемой директории.
-//
-//easyjson:json
 type Mutation struct {
 	OperationID  string `json:"operation_id,omitempty"`
 	Revision     string `json:"revision,omitempty"`
@@ -140,8 +130,6 @@ type Event struct {
 }
 
 // Replay описывает целую подтверждённую страницу событий.
-//
-//easyjson:json
 type Replay struct {
 	Events []Event `json:"events"`
 	Seq    uint64  `json:"seq"`
@@ -155,8 +143,6 @@ type Snapshot struct {
 }
 
 // Watch содержит ревизии директорий и курсор подписки.
-//
-//easyjson:json
 type Watch struct {
 	Replay
 	Snapshots       []Snapshot `json:"snapshots"`

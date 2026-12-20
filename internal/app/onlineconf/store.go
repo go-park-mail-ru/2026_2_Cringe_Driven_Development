@@ -10,8 +10,6 @@ import (
 )
 
 // userRef хранит ID и логин, подтверждённые Identity при записи.
-//
-//easyjson:json
 type userRef struct {
 	ID    int64  `json:"id"`
 	Login string `json:"login"`

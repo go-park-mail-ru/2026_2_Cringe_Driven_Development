@@ -4,6 +4,7 @@ package redis
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -11,7 +12,6 @@ import (
 	"time"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/user/usecase"
-	"github.com/mailru/easyjson"
 	goredis "github.com/redis/go-redis/v9"
 
 	_ "embed"
@@ -47,8 +47,6 @@ func (s *Store) versionKey(id int64) string {
 }
 
 // record представляет согласованный с Lua формат записи Redis.
-//
-//easyjson:json
 type record struct {
 	UserID           string `json:"user_id,omitempty"`
 	SID              string `json:"sid,omitempty"`
@@ -83,7 +81,7 @@ func sessionRecord(n usecase.NewSession) record {
 func (s *Store) run(ctx context.Context, op string, r record, keys ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	b, err := easyjson.Marshal(r)
+	b, err := json.Marshal(r)
 	if err != nil {
 		return "", err
 	}
@@ -143,7 +141,7 @@ func (s *Store) Find(ctx context.Context, hash string) (usecase.RefreshSession, 
 		return usecase.RefreshSession{}, err
 	}
 	var r record
-	if err = easyjson.Unmarshal([]byte(out), &r); err != nil {
+	if err = json.Unmarshal([]byte(out), &r); err != nil {
 		return usecase.RefreshSession{}, fmt.Errorf("decode refresh session: %w", err)
 	}
 	id, err := strconv.ParseInt(r.UserID, 10, 64)

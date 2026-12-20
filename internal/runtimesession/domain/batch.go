@@ -31,8 +31,6 @@ type BatchCell struct {
 
 // BatchRequest описывает один идемпотентный массовый запуск с зафиксированными ячейками и таймаутом каждой
 // команды.
-//
-//easyjson:json
 type BatchRequest struct {
 	// RequestID Ключ идемпотентности пользовательского запроса.
 	RequestID string `json:"request_id"`
@@ -43,8 +41,6 @@ type BatchRequest struct {
 }
 
 // Batch содержит полный неизменный список принятых execution_ids, включая уже завершённые попытки.
-//
-//easyjson:json
 type Batch struct {
 	// RequestID Ключ идемпотентности пользовательского запроса.
 	RequestID string `json:"request_id"`

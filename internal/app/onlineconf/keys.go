@@ -15,7 +15,6 @@ import (
 
 	identityv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/identity/v1"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httperr"
-	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/httpjson"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/principal"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -76,10 +75,10 @@ func validText(value string) bool {
 }
 
 // writeJSON отправляет успешный ответ с JSON-телом.
-func writeJSON(w http.ResponseWriter, status int, body httpjson.Marshaler) {
+func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = httpjson.Encode(w, body)
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 // writeKeyError преобразует ошибки в стабильные HTTP-коды.
@@ -103,7 +102,7 @@ func writeKeyError(w http.ResponseWriter, err error) {
 
 // readFields разбирает один JSON-объект, сохраняя исходное представление каждого значения.
 func readFields(w http.ResponseWriter, r *http.Request) (map[string]json.RawMessage, error) {
-	var fields httpjson.Fields
+	var fields map[string]json.RawMessage
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err := decoder.Decode(&fields); err != nil || fields == nil || decoder.Decode(new(any)) != io.EOF {
 		return nil, errValidation
@@ -135,7 +134,7 @@ func (h keysHandler) list(w http.ResponseWriter, r *http.Request) {
 		writeKeyError(w, err)
 		return
 	}
-	writeJSON(w, 200, httpjson.Object{"items": items, "total_count": total, "scope_count": scopeCount, "scopes": keyScopes()})
+	writeJSON(w, 200, map[string]any{"items": items, "total_count": total, "scope_count": scopeCount, "scopes": keyScopes()})
 }
 
 // create сохраняет метаданные и начальное значение ключа.
@@ -204,7 +203,7 @@ func writeCard(w http.ResponseWriter, status int, k keyRecord, err error) {
 		writeKeyError(w, err)
 		return
 	}
-	writeJSON(w, status, httpjson.Object(k.card()))
+	writeJSON(w, status, k.card())
 }
 
 // update проверяет полный набор полей и заменяет данные одной записью.
