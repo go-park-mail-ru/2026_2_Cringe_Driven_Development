@@ -9,6 +9,24 @@ import (
 
 type workspaceAdapter struct{ server WorkspaceHandlers }
 
+func (h workspaceAdapter) CreateBillingPayment(ctx context.Context, req workspaceapi.CreateBillingPaymentRequestObject) (workspaceapi.CreateBillingPaymentResponseObject, error) {
+	return h.server.CreateBillingPayment(ctx, api.CreateBillingPaymentRequestObject{Params: api.CreateBillingPaymentParams(req.Params), Body: (*api.CreateBillingPaymentJSONRequestBody)(req.Body)})
+}
+func (h workspaceAdapter) GetBillingPayment(ctx context.Context, req workspaceapi.GetBillingPaymentRequestObject) (workspaceapi.GetBillingPaymentResponseObject, error) {
+	return h.server.GetBillingPayment(ctx, api.GetBillingPaymentRequestObject{PaymentId: req.PaymentId, Params: api.GetBillingPaymentParams(req.Params)})
+}
+func (h workspaceAdapter) ListBillingPlans(ctx context.Context, req workspaceapi.ListBillingPlansRequestObject) (workspaceapi.ListBillingPlansResponseObject, error) {
+	return h.server.ListBillingPlans(ctx, api.ListBillingPlansRequestObject{Params: api.ListBillingPlansParams(req.Params)})
+}
+func (h workspaceAdapter) GetBillingCheckoutQuote(ctx context.Context, req workspaceapi.GetBillingCheckoutQuoteRequestObject) (workspaceapi.GetBillingCheckoutQuoteResponseObject, error) {
+	return h.server.GetBillingCheckoutQuote(ctx, api.GetBillingCheckoutQuoteRequestObject{Plan: req.Plan, Params: api.GetBillingCheckoutQuoteParams(req.Params)})
+}
+func (h workspaceAdapter) GetBillingSubscription(ctx context.Context, req workspaceapi.GetBillingSubscriptionRequestObject) (workspaceapi.GetBillingSubscriptionResponseObject, error) {
+	return h.server.GetBillingSubscription(ctx, api.GetBillingSubscriptionRequestObject{Params: api.GetBillingSubscriptionParams(req.Params)})
+}
+func (h workspaceAdapter) CancelBillingRenewal(ctx context.Context, req workspaceapi.CancelBillingRenewalRequestObject) (workspaceapi.CancelBillingRenewalResponseObject, error) {
+	return h.server.CancelBillingRenewal(ctx, api.CancelBillingRenewalRequestObject{Params: api.CancelBillingRenewalParams(req.Params)})
+}
 func (h workspaceAdapter) GetBillingUsage(ctx context.Context, req workspaceapi.GetBillingUsageRequestObject) (workspaceapi.GetBillingUsageResponseObject, error) {
 	return h.server.GetBillingUsage(ctx, api.GetBillingUsageRequestObject{Params: api.GetBillingUsageParams(req.Params)})
 }

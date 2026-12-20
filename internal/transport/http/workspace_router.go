@@ -108,7 +108,8 @@ func bulkNotebookTransfers(next http.Handler) http.Handler {
 func workspaceRequestLimit(next http.Handler) http.Handler {
 	const limit = 2 << 20
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, BaseURL+"/runtime-sessions/") && !strings.Contains(r.URL.Path, "/workspace/") && r.Body != nil {
+		billingPayment := r.Method == http.MethodPost && r.URL.Path == BaseURL+"/billing/payments"
+		if (billingPayment || strings.HasPrefix(r.URL.Path, BaseURL+"/runtime-sessions/") && !strings.Contains(r.URL.Path, "/workspace/")) && r.Body != nil {
 			if r.ContentLength > limit {
 				httperr.Write(w, http.StatusRequestEntityTooLarge, api.ErrorCodeValidationError, "request body too large")
 				return

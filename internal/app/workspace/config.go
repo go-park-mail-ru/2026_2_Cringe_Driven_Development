@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing/yookassa"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/mtls"
 )
 
@@ -26,6 +28,8 @@ type Config struct {
 	LogLevel                                slog.Level
 	HTTPTimeout, ShutdownTimeout            time.Duration
 	WorkersPaused                           bool
+	Billing                                 billing.Settings
+	YooKassaKey, YooKassaWebhookAddr        string
 }
 
 // LoadConfig читает отдельный ключ подписи cursor и сертификат Workspace.
@@ -78,6 +82,30 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 	c.WorkersPaused, err = strconv.ParseBool(get("WORKERS_PAUSED", "false"))
 	if err != nil {
 		return Config{}, errors.New("invalid WORKERS_PAUSED")
+	}
+	c.Billing.Shop = get("YOOKASSA_SHOP_ID", "")
+	c.YooKassaKey = get("YOOKASSA_SECRET_KEY", "")
+	c.Billing.ReturnURL = get("YOOKASSA_RETURN_URL", "")
+	c.YooKassaWebhookAddr = get("YOOKASSA_WEBHOOK_ADDR", "")
+	c.Billing.Test, err = strconv.ParseBool(get("YOOKASSA_TEST", "true"))
+	if err != nil {
+		return Config{}, errors.New("invalid YOOKASSA_TEST")
+	}
+	c.Billing.Recurring, err = strconv.ParseBool(get("YOOKASSA_RECURRING", "false"))
+	if err != nil {
+		return Config{}, errors.New("invalid YOOKASSA_RECURRING")
+	}
+	if c.Billing.Shop != "" || c.YooKassaKey != "" || c.Billing.ReturnURL != "" || c.Billing.Recurring || c.YooKassaWebhookAddr != "" {
+		if strings.TrimSpace(c.Billing.Shop) == "" || strings.TrimSpace(c.YooKassaKey) == "" || !yookassa.HTTPSURL(c.Billing.ReturnURL) {
+			return Config{}, errors.New("YOOKASSA_SHOP_ID, YOOKASSA_SECRET_KEY and HTTPS YOOKASSA_RETURN_URL are required together")
+		}
+	}
+	if c.YooKassaWebhookAddr != "" {
+		host, port, splitErr := net.SplitHostPort(c.YooKassaWebhookAddr)
+		number, portErr := strconv.Atoi(port)
+		if splitErr != nil || portErr != nil || number < 1 || number > 65535 || !net.ParseIP(host).IsLoopback() {
+			return Config{}, errors.New("YOOKASSA_WEBHOOK_ADDR must be a loopback address with port")
+		}
 	}
 	for _, setting := range []struct {
 		name, fallback string

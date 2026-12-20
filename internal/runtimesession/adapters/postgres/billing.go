@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing"
 	D "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/storage/workspaceguard"
 	"github.com/google/uuid"
@@ -15,7 +16,8 @@ import (
 func periodAt(ctx context.Context, tx pgx.Tx, owner int64, at time.Time) (D.UsagePeriod, error) {
 	at = at.UTC()
 	start := time.Date(at.Year(), at.Month(), 1, 0, 0, 0, 0, time.UTC)
-	p := D.UsagePeriod{Plan: "free", Start: start, End: start.AddDate(0, 1, 0), Limit: 2 * time.Hour}
+	free, _ := billing.FindPlan("free")
+	p := D.UsagePeriod{Plan: free.ID, Start: start, End: start.AddDate(0, 1, 0), Limit: free.Limit}
 	var plan *string
 	var paidStart, paidEnd, prevEnd, nextStart *time.Time
 	err := tx.QueryRow(ctx, `SELECT e.plan,e.starts_at,e.ends_at,
@@ -30,10 +32,8 @@ func periodAt(ctx context.Context, tx pgx.Tx, owner int64, at time.Time) (D.Usag
 	}
 	if plan != nil {
 		p.Plan, p.Start, p.End = *plan, *paidStart, *paidEnd
-		p.Limit = 20 * time.Hour
-		if *plan == "pro" {
-			p.Limit = 60 * time.Hour
-		}
+		tariff, _ := billing.FindPlan(*plan)
+		p.Limit = tariff.Limit
 	} else {
 		if prevEnd != nil && prevEnd.After(p.Start) {
 			p.Start = *prevEnd

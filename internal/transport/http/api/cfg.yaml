@@ -34,6 +34,12 @@ output-options:
     - moveNotebookCell
     - removeNotebookCell
     - getBillingUsage
+    - listBillingPlans
+    - getBillingSubscription
+    - getBillingCheckoutQuote
+    - createBillingPayment
+    - getBillingPayment
+    - cancelBillingRenewal
     - listBillingUsageSessions
     - startRuntimeSession
     - getActiveRuntimeSession

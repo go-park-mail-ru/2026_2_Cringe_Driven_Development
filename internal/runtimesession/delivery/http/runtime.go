@@ -51,8 +51,9 @@ type Usecase interface {
 
 // Handler переводит пользовательские HTTP-запросы в сценарии runtime и собирает ответы по контракту spec/openapi.json.
 type Handler struct {
-	uc      Usecase
-	billing *billing
+	uc            Usecase
+	billing       *billing
+	subscriptions *subscriptions
 }
 
 // NewHandler подключает сценарии runtime-сессий к сгенерированному HTTP-интерфейсу.
