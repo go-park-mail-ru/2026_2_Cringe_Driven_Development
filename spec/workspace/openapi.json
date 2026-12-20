@@ -11326,11 +11326,12 @@
             "type": "string",
             "enum": [
               "pending",
+              "verification_required",
               "succeeded",
               "canceled",
               "failed"
             ],
-            "description": "pending — создание, ожидание подтверждения или сверка; succeeded — подтверждён и применён; canceled — отменён; failed — окончательный отказ без применения. Временная ошибка не является failed."
+            "description": "pending — создание, ожидание подтверждения или сверка; verification_required — окно повтора истекло, результат неизвестен, нужен оператор; succeeded — подтверждён и применён; canceled — отменён; failed — окончательный отказ без применения. Временная ошибка не является failed."
           },
           "confirmation_url": {
             "type": [

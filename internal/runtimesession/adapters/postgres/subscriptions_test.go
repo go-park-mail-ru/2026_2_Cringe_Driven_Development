@@ -12,12 +12,13 @@ import (
 // TestSubscriptionTransitions проверяет идемпотентность, квоту, продление и оба порядка гонки отмены.
 func TestSubscriptionTransitions(t *testing.T) {
 	for _, scenario := range []struct {
-		name                           string
-		cancelFirst, cancelAfter, fail bool
+		name                                         string
+		cancelFirst, cancelQueued, cancelAfter, fail bool
 	}{
 		{name: "renew"},
 		{name: "decline", fail: true},
 		{name: "cancel before charge", cancelFirst: true},
+		{name: "cancel queued charge", cancelQueued: true},
 		{name: "cancel after charge", cancelAfter: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -91,16 +92,21 @@ func TestSubscriptionTransitions(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if scenario.cancelAfter {
+			if scenario.cancelQueued {
 				if _, err = store.BillingSubscription(ctx, owner, true, cfg); err != nil {
 					t.Fatal(err)
 				}
 			}
 			renewal, ok, err := store.ClaimPayment(ctx, cfg)
-			if err != nil || ok == scenario.cancelFirst {
+			if err != nil || ok == (scenario.cancelFirst || scenario.cancelQueued) {
 				t.Fatalf("renewal exists=%t err=%v", ok, err)
 			}
 			if ok {
+				if scenario.cancelAfter {
+					if _, err = store.BillingSubscription(ctx, owner, true, cfg); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if renewal.Kind != "renewal" || renewal.MethodID != remote.MethodID {
 					t.Fatalf("bad renewal: %+v", renewal)
 				}
@@ -115,7 +121,7 @@ func TestSubscriptionTransitions(t *testing.T) {
 			}
 			sub, err = store.BillingSubscription(ctx, owner, false, cfg)
 			want := "lite"
-			if scenario.fail || scenario.cancelFirst {
+			if scenario.fail || scenario.cancelFirst || scenario.cancelQueued {
 				want = "free"
 			}
 			if err != nil || sub.Plan != want || (sub.NextChargeAt != nil) != (want == "lite" && !scenario.cancelAfter) {
@@ -202,5 +208,44 @@ func TestBillingSwitch(t *testing.T) {
 				t.Fatalf("replacement quota: %+v %v", usage, e)
 			}
 		})
+	}
+}
+
+// TestBillingUncertainPayment проверяет видимый статус, блокировку дубля и позднюю сверку.
+func TestBillingUncertainPayment(t *testing.T) {
+	store, db, owner, _ := integrationStore(t)
+	ctx := t.Context()
+	cfg := billing.Settings{Shop: "fake-shop", ReturnURL: "https://app.example.test/billing", Test: true}
+	q, err := store.BillingQuote(ctx, owner, "lite", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := store.CreateBillingPayment(ctx, owner, q.ID, uuid.New(), false, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE workspace.billing_payments SET first_attempt=clock_timestamp()-interval '25 hours' WHERE id=$1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	current, err := store.BillingPayment(ctx, owner, p.ID)
+	if err != nil || current.Status != "verification_required" {
+		t.Fatalf("payment: %+v %v", current, err)
+	}
+	if _, ok, err := store.ClaimPayment(ctx, cfg); err != nil || ok {
+		t.Fatalf("late POST claim: %t %v", ok, err)
+	}
+	other, err := store.BillingQuote(ctx, owner, "pro", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = store.CreateBillingPayment(ctx, owner, other.ID, uuid.New(), false, cfg); !errors.Is(err, billing.PaymentInProgress) {
+		t.Fatalf("new charge while uncertain: %v", err)
+	}
+	providerID := uuid.NewString()
+	if err = store.LinkNotifiedPayment(ctx, current, providerID); err != nil {
+		t.Fatal(err)
+	}
+	if claimed, ok, err := store.ClaimPayment(ctx, cfg); err != nil || !ok || claimed.ProviderID != providerID {
+		t.Fatalf("recovered GET claim: %+v %t %v", claimed, ok, err)
 	}
 }

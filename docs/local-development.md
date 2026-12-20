@@ -341,10 +341,44 @@ OnlineConf перед Workspace. При откате OnlineConf до верси�
   и не активирует тариф по телу уведомления. Даже без listener обработчик
   периодически сверяет известные платежи через API.
 - Если создание осталось неопределённым и ID ЮKassa неизвестен, worker
-  повторяет тот же запрос менее 23 часов. Затем намерение остаётся
-  `pending` до подтверждённого уведомления или операционной сверки в
-  кабинете магазина по ID намерения в `metadata.intent_id`; новый платёж
-  взамен неподтверждённого вслепую не создаётся.
+  повторяет тот же запрос менее 23 часов. Затем API показывает
+  `verification_required`. Не повторяйте создание: неизвестный исход
+  блокирует новую оплату до сверки.
+
+### Сверка неопределённого платежа
+
+Оператор сверяет намерение по `metadata.intent_id` в нужном магазине и режиме.
+Если платёж найден, повторно доставьте уведомление (или передайте идентификаторы
+на внутренний listener в `object.id` и `object.metadata.intent_id`). Сервис
+сам читает платёж из ЮKassa, проверяет привязку и ставит его на сверку. Это
+работает и без исходного уведомления.
+
+Если ЮKassa **подтвердила отсутствие списания и невозможность его позднего
+проведения**, оператор может завершить сверку транзакцией ниже. Одного
+отсутствия платежа в списке недостаточно. В `psql` задайте переменные
+`owner_id` и `intent_id`, полученные из записи намерения.
+
+```sql
+BEGIN;
+SELECT user_id FROM workspace.user_guards WHERE user_id = :'owner_id'::bigint FOR UPDATE;
+WITH released AS (
+    UPDATE workspace.billing_payments
+    SET status = 'failed', confirmation_url = NULL
+    WHERE owner_id = :'owner_id'::bigint AND id = :'intent_id'::uuid
+      AND status = 'pending' AND provider_id IS NULL
+      AND first_attempt <= clock_timestamp() - interval '23 hours'
+    RETURNING owner_id, kind
+), stopped AS (
+    UPDATE workspace.billing_renewals r SET status = 'failed', method_id = ''
+    FROM released p
+    WHERE r.owner_id = p.owner_id AND p.kind = 'renewal' AND r.status = 'processing'
+)
+SELECT count(*) AS released_payments FROM released;
+COMMIT;
+```
+
+При `released_payments = 1` владелец может сделать новую покупку. Ноль означает,
+что запись уже изменилась или ещё не подлежит ручному завершению.
 
 ```bash
 go test ./internal/billing/...

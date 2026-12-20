@@ -12,7 +12,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const paymentProjection = `id,owner_id,plan,kind,amount,status,auto_renew,shop,test,return_url,
+// unknownPayment не разрешает повторный POST после безопасного окна идемпотентности.
+const unknownPayment = `provider_id IS NULL AND first_attempt<=clock_timestamp()-interval '23 hours'`
+
+const paymentProjection = `id,owner_id,plan,kind,amount,
+ CASE WHEN status='pending' AND ` + unknownPayment + ` THEN 'verification_required' ELSE status END,
+ auto_renew,shop,test,return_url,
  method_id,COALESCE(provider_id,''),confirmation_url,request_id,claim`
 
 // scanPayment читает запись намерения без выдачи внутренних полей в HTTP.
@@ -196,6 +201,12 @@ func (s *Store) BillingSubscription(ctx context.Context, owner int64, cancel boo
 		return billing.Subscription{}, err
 	}
 	if cancel {
+		// Первый claim и отмена конкурируют за одну строку: кто взял её первым,
+		// определяет, можно ли ещё гарантированно не отправлять первый запрос.
+		if _, err = tx.Exec(ctx, `UPDATE workspace.billing_payments SET status='canceled',renewal_disabled=true,method_id=''
+ WHERE owner_id=$1 AND kind='renewal' AND status='pending' AND first_attempt IS NULL`, owner); err != nil {
+			return billing.Subscription{}, err
+		}
 		// В том числе не включаем автопродление при позднем успехе первой покупки.
 		if _, err = tx.Exec(ctx, `UPDATE workspace.billing_payments SET renewal_disabled=true
  WHERE owner_id=$1 AND status='pending' AND auto_renew`, owner); err != nil {
@@ -279,7 +290,7 @@ func (s *Store) ClaimPayment(ctx context.Context, cfg billing.Settings) (billing
  SELECT p.id FROM workspace.billing_payments p
  JOIN workspace.user_guards g ON g.user_id=p.owner_id AND NOT g.deleting
  WHERE p.status='pending' AND p.next_check<=clock_timestamp() AND p.shop=$1 AND p.test=$2
- AND (p.provider_id IS NOT NULL OR p.first_attempt IS NULL OR p.first_attempt>clock_timestamp()-interval '23 hours')
+ AND (p.first_attempt IS NULL OR NOT (`+unknownPayment+`))
  ORDER BY p.next_check LIMIT 1 FOR UPDATE OF p SKIP LOCKED
  )
  UPDATE workspace.billing_payments SET claim=claim+1,next_check=clock_timestamp()+interval '30 seconds',
