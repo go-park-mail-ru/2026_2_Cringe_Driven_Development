@@ -12,10 +12,13 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/mailru/easyjson"
 )
 
 // executionRecord сохраняет публичный результат и служебные параметры команды отдельно, чтобы последние не
 // попали в API.
+//
+//easyjson:json
 type executionRecord struct {
 	CorrelationID string `json:",omitempty"`
 	SourceVersion string
@@ -64,13 +67,13 @@ func encodeExecution(x domain.Execution) ([]byte, error) {
 	}
 	r.Public.Outputs = nil
 	r.Public.Result = nil
-	return json.Marshal(r)
+	return easyjson.Marshal(r)
 }
 
 // decodeExecution восстанавливает исполнение вместе с внутренними полями, которые не выдаются клиенту.
 func decodeExecution(b []byte) (domain.Execution, error) {
 	var r executionRecord
-	e := json.Unmarshal(b, &r)
+	e := easyjson.Unmarshal(b, &r)
 	x := r.Public
 	x.CorrelationID = r.CorrelationID
 	x.SourceVersion = r.SourceVersion

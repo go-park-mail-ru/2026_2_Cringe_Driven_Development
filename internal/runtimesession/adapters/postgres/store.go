@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mailru/easyjson"
 )
 
 // DB определяет используемые операции PostgreSQL и позволяет подставлять управляемую базу в тестах.
@@ -39,6 +40,8 @@ type Store struct {
 func New(db DB) *Store { return &Store{db: db, notebooks: notebookpostgres.NewNotebookRepository(db)} }
 
 // sessionRecord сохраняет публичную сессию вместе с внутренними флагами восстановления и очистки.
+//
+//easyjson:json
 type sessionRecord struct {
 	StopOperation string
 	// DeleteSent Признак отправленного запроса удаления окружения.
@@ -69,13 +72,13 @@ type sessionRecord struct {
 
 // encodeSession сохраняет сессию вместе со служебными полями, исключёнными из публичного API.
 func encodeSession(s domain.Session) ([]byte, error) {
-	return json.Marshal(sessionRecord{StopOperation: s.StopOperation, Public: s, DeleteSent: s.DeleteSent, AgentStarted: s.AgentStarted, OwnerID: s.OwnerID, RequestID: s.RequestID, CorrelationID: s.CorrelationID, ActivityPending: s.ActivityPending, CreateSent: s.CreateSent, CreateUnknown: s.CreateUnknown, JournalArchived: s.JournalArchived, AgentSeq: s.AgentSeq, Retry: s.Retry, NextCheck: s.NextCheck, StopRetry: s.StopRetry, JournalRetry: s.JournalRetry})
+	return easyjson.Marshal(sessionRecord{StopOperation: s.StopOperation, Public: s, DeleteSent: s.DeleteSent, AgentStarted: s.AgentStarted, OwnerID: s.OwnerID, RequestID: s.RequestID, CorrelationID: s.CorrelationID, ActivityPending: s.ActivityPending, CreateSent: s.CreateSent, CreateUnknown: s.CreateUnknown, JournalArchived: s.JournalArchived, AgentSeq: s.AgentSeq, Retry: s.Retry, NextCheck: s.NextCheck, StopRetry: s.StopRetry, JournalRetry: s.JournalRetry})
 }
 
 // decodeSession восстанавливает публичные и служебные поля сессии из записи PostgreSQL.
 func decodeSession(b []byte) (domain.Session, error) {
 	var r sessionRecord
-	e := json.Unmarshal(b, &r)
+	e := easyjson.Unmarshal(b, &r)
 	s := r.Public
 	s.StopOperation = r.StopOperation
 	s.DeleteSent = r.DeleteSent

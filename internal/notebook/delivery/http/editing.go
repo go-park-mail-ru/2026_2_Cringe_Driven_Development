@@ -27,7 +27,7 @@ func (h *Handler) GetNotebookContent(ctx context.Context, req api.GetNotebookCon
 	if err != nil {
 		return nil, err
 	}
-	return api.GetNotebookContent200JSONResponse{Body: body, Headers: api.GetNotebookContent200ResponseHeaders{ETag: quotedETag(result.Hash), CacheControl: noStore()}}, nil
+	return notebookContentJSON(body), nil
 }
 
 // toAPIContent сохраняет вывод и состояние исполнения в снимке ячеек.
