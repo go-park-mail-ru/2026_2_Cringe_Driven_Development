@@ -231,8 +231,8 @@ func TestBillingUncertainPayment(t *testing.T) {
 	if err != nil || current.Status != "verification_required" {
 		t.Fatalf("payment: %+v %v", current, err)
 	}
-	if _, ok, err := store.ClaimPayment(ctx, cfg); err != nil || ok {
-		t.Fatalf("late POST claim: %t %v", ok, err)
+	if _, ok, claimErr := store.ClaimPayment(ctx, cfg); claimErr != nil || ok {
+		t.Fatalf("late POST claim: %t %v", ok, claimErr)
 	}
 	other, err := store.BillingQuote(ctx, owner, "pro", false)
 	if err != nil {
