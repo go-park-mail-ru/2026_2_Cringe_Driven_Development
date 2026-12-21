@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing/yookassa"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp/oauth"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/mtls"
 )
 
@@ -30,6 +31,7 @@ type Config struct {
 	WorkersPaused                           bool
 	Billing                                 billing.Settings
 	YooKassaKey, YooKassaWebhookAddr        string
+	MCP                                     oauth.Config
 }
 
 // LoadConfig читает отдельный ключ подписи cursor и сертификат Workspace.
@@ -47,6 +49,15 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		NotebookPDFSocket: get("NOTEBOOK_PDF_SOCKET", ""),
 		DatabaseURL:       get("DATABASE_URL", ""), BFFKey: get("BFF_API_KEY", ""), CursorKey: get("WORKSPACE_CURSOR_KEY", ""), Version: get("VERSION", "local"),
 		TLS: mtls.Config{CertFile: get("TLS_CERT_FILE", ""), KeyFile: get("TLS_KEY_FILE", ""), CAFile: get("TLS_CA_FILE", "")},
+	}
+	c.MCP = oauth.Config{
+		Origin: get("MCP_PUBLIC_ORIGIN", ""), ClientID: get("MCP_CLIENT_ID", ""),
+		ClientName: get("MCP_CLIENT_NAME", ""), RedirectURI: get("MCP_REDIRECT_URI", ""),
+	}
+	if c.MCP != (oauth.Config{}) {
+		if err := c.MCP.Validate(); err != nil {
+			return Config{}, err
+		}
 	}
 	if c.NotebookPDFSocket != "" && !filepath.IsAbs(c.NotebookPDFSocket) {
 		return Config{}, errors.New("NOTEBOOK_PDF_SOCKET must be an absolute path")

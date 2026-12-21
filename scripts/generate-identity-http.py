@@ -40,7 +40,7 @@ def generate(check=False, service="identity"):
     else:
         source["paths"] = {
             path: entry for path, entry in source["paths"].items()
-            if (path == "/notebooks" or path.startswith(("/notebooks/", "/runtime-sessions/", "/shared/", "/billing/")))
+            if (path == "/notebooks" or path.startswith(("/notebooks/", "/runtime-sessions/", "/shared/", "/billing/", "/mcp/")))
             and "/files/" not in path
         }
     source["components"]["schemas"]["Error"]["properties"]["request_id"] = {"type": "string", "maxLength": 64}
@@ -51,6 +51,8 @@ def generate(check=False, service="identity"):
     if service == "workspace":
         relay = relay_paths(source)
         source["paths"].update(relay)
+        # MCP использует отдельный S2S-роутер с гостевым началом согласия.
+        relay.update({path: entry for path, entry in source["paths"].items() if path.startswith("/mcp/")})
         source["paths"]["/notebooks/import"]["post"]["responses"]["429"] = {
             "description": "Достигнут лимит одновременных передач",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}},

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -186,5 +187,52 @@ func TestAdmitLargeCellAloneAndInBatch(t *testing.T) {
 	})
 	if err != nil || len(batch.ExecutionIDs) != 1 {
 		t.Fatalf("batch executions=%d error=%v", len(batch.ExecutionIDs), err)
+	}
+}
+
+// TestNotebookBatchRevisionAndReplay проверяет целый снимок и повтор после правки.
+func TestNotebookBatchRevisionAndReplay(t *testing.T) {
+	s, pool, owner, nb := integrationStore(t)
+	ctx := t.Context()
+	v, startErr := s.Start(ctx, newSession(owner, nb))
+	if startErr != nil {
+		t.Fatal(startErr)
+	}
+	var revision string
+	if err := pool.QueryRow(ctx, "SELECT revision FROM workspace.notebooks WHERE id=$1", nb).Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE workspace.notebook_cells SET kind='markdown' WHERE notebook_id=$1 AND cell_id='a'", nb); err != nil {
+		t.Fatal(err)
+	}
+	r := D.BatchRequest{RequestID: "whole-notebook", ExpectedRevision: revision, TimeoutSeconds: 300}
+	stale := r
+	stale.ExpectedRevision = "old-revision"
+	if _, err := s.AdmitBatch(ctx, owner, v.ID, stale); !errors.Is(err, D.ErrRevisionConflict) {
+		t.Fatalf("stale revision: %v", err)
+	}
+	q, err := s.Queue(ctx, owner, v.ID)
+	if err != nil || len(q.Items) != 0 {
+		t.Fatalf("partial queue after revision conflict: %v, %v", q, err)
+	}
+	original, err := s.AdmitBatch(ctx, owner, v.ID, r)
+	if err != nil || len(original.ExecutionIDs) != 9 {
+		t.Fatalf("batch: %v, %v", original, err)
+	}
+	q, err = s.Queue(ctx, owner, v.ID)
+	if err != nil || len(q.Items) != 9 || q.Items[0].CellID != "cell" || q.Items[1].CellID != "b" {
+		t.Fatalf("code order: %v, %v", q, err)
+	}
+	if _, updateErr := pool.Exec(ctx, "UPDATE workspace.notebooks SET revision='next-revision' WHERE id=$1", nb); updateErr != nil {
+		t.Fatal(updateErr)
+	}
+	r.NewRunError = D.ErrRunAllDisabled
+	again, err := s.AdmitBatch(ctx, owner, v.ID, r)
+	if err != nil || !slices.Equal(again.ExecutionIDs, original.ExecutionIDs) {
+		t.Fatalf("replay changed: %v, %v", again, err)
+	}
+	r.ExpectedRevision = "next-revision"
+	if _, err := s.AdmitBatch(ctx, owner, v.ID, r); !errors.Is(err, D.ErrIdempotencyConflict) {
+		t.Fatalf("changed repeat: %v", err)
 	}
 }

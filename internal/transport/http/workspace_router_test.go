@@ -2,6 +2,7 @@ package httptransport
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -67,5 +68,49 @@ func TestWorkspaceRouterBoundary(t *testing.T) {
 				t.Fatalf("status=%d verifier=%d files=%v request_id=%q", w.Code, calls, fileRuntime.called, w.Header().Get("X-Request-ID"))
 			}
 		})
+	}
+}
+
+// TestWorkspaceMCPRouteIsolation проверяет разделение публичного MCP и закрытого S2S.
+func TestWorkspaceMCPRouteIsolation(t *testing.T) {
+	identityCalls := 0
+	verify := routerVerifier(func(context.Context, string) (authn.Principal, error) {
+		identityCalls++
+		return authn.Principal{}, authn.ErrInvalidSession
+	})
+	handler, err := NewWorkspaceRouter(WorkspaceHandlers{
+		NotebookHandler: &NotebookHandler{},
+		RuntimeHandler:  runtimedelivery.NewHandler(&filesRuntime{}),
+		MCP: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer mcp-test" {
+				t.Error("machine Bearer was replaced")
+			}
+			w.WriteHeader(202)
+		}),
+		MCPPrivate: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }),
+	}, verify, "test-s2s", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		path, key string
+		want      int
+	}{
+		{"/mcp", "", 202},
+		{"/api/v1/mcp/consents", "", 403},
+		{"/api/v1/mcp/consents", "test-s2s", 204},
+		{"/api/v1/notebooks", "test-s2s", 401},
+	} {
+		req := httptest.NewRequest("POST", tc.path, nil)
+		req.Header.Set("Authorization", "Bearer mcp-test")
+		req.Header.Set("X-BFF-Key", tc.key)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != tc.want || w.Header().Get("X-Request-ID") == "" {
+			t.Fatalf("%s: status=%d, want=%d", tc.path, w.Code, tc.want)
+		}
+	}
+	if identityCalls != 1 {
+		t.Fatalf("identity calls=%d, want=1", identityCalls)
 	}
 }

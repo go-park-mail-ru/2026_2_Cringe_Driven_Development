@@ -19,8 +19,9 @@ import (
 type WorkspaceHandlers struct {
 	*NotebookHandler
 	*RuntimeHandler
-	Files  http.Handler
-	Events http.Handler
+	Files           http.Handler
+	Events          http.Handler
+	MCP, MCPPrivate http.Handler
 }
 
 // NewWorkspaceRouter собирает HTTP API Workspace. HTTPS listener проверяет сертификат BFF до маршрутизации.
@@ -61,8 +62,31 @@ func NewWorkspaceRouter(handlers WorkspaceHandlers, verifier authn.SessionVerifi
 	if len(metrics) > 0 {
 		httpMetrics = metrics[0]
 	}
-	return middleware.RequestID(middleware.ObserveHTTP(middleware.Recover(middleware.NotebookCachePolicy(BaseURL)(handler)), observe, httpMetrics,
-		func(r *http.Request) string { return middleware.RegisteredRoute(router, r) })), nil
+	regular := middleware.RequestID(middleware.ObserveHTTP(middleware.Recover(middleware.NotebookCachePolicy(BaseURL)(handler)), observe, httpMetrics,
+		func(r *http.Request) string { return middleware.RegisteredRoute(router, r) }))
+	if handlers.MCP == nil || handlers.MCPPrivate == nil {
+		return regular, nil
+	}
+	const privatePrefix = BaseURL + "/mcp"
+	machine := observeMCP(handlers.MCP, observe, httpMetrics, func(r *http.Request) string { return r.URL.Path })
+	closed := observeMCP(security.S2S(bffKey, BaseURL)(handlers.MCPPrivate), observe, httpMetrics,
+		func(*http.Request) string { return privatePrefix })
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.EscapedPath() {
+		case "/mcp", "/oauth/token", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server":
+			machine.ServeHTTP(w, r)
+		default:
+			if strings.HasPrefix(r.URL.EscapedPath(), privatePrefix+"/") {
+				closed.ServeHTTP(w, r)
+				return
+			}
+			regular.ServeHTTP(w, r)
+		}
+	}), nil
+}
+
+func observeMCP(handler http.Handler, observe middleware.HTTPObserver, metrics *middleware.HTTPMetrics, route func(*http.Request) string) http.Handler {
+	return middleware.RequestID(middleware.ObserveHTTP(middleware.Recover(handler), observe, metrics, route))
 }
 
 // workspaceFiles регистрирует только разрешённые потоковые маршруты и сохраняет legacy tail для delivery.

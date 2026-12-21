@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"net/http"
+	"strconv"
 
 	identityv1 "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/gen/cellestial/identity/v1"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/productconfig"
@@ -57,9 +58,23 @@ func scopedHandler(sessions identityv1.SessionClient, read func(context.Context)
 			httperr.Write(w, http.StatusForbidden, "s2s_forbidden", "service access forbidden")
 			return
 		}
-		userID := productUser(w, r, sessions)
-		if userID == 0 {
-			return
+		var userID int64
+		if actors := r.Header.Values(productconfig.WorkspaceActorHeader); len(actors) != 0 {
+			if scope != "workspace" || len(actors) != 1 || len(r.Header.Values("Authorization")) != 0 {
+				httperr.Write(w, http.StatusForbidden, "s2s_forbidden", "service access forbidden")
+				return
+			}
+			var err error
+			userID, err = strconv.ParseInt(actors[0], 10, 64)
+			if err != nil || userID <= 0 {
+				httperr.Write(w, http.StatusBadRequest, "invalid_actor", "invalid Workspace actor")
+				return
+			}
+		} else {
+			userID = productUser(w, r, sessions)
+			if userID == 0 {
+				return
+			}
 		}
 		view, err := read(r.Context())
 		result, ok := scopeSettings(view, scope, userID)

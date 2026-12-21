@@ -64,6 +64,8 @@ func (s *Store) BeginUserCleanup(ctx context.Context, owner int64, id uuid.UUID)
 		`DELETE FROM workspace.runtime_entitlements WHERE owner_id=$1`,
 		`DELETE FROM workspace.runtime_sessions WHERE owner_id=$1`,
 		`DELETE FROM workspace.cell_comments WHERE author_id=$1`,
+		`DELETE FROM workspace.mcp_consents WHERE user_id=$1`,
+		`DELETE FROM workspace.mcp_grants WHERE user_id=$1`,
 		`DELETE FROM workspace.notebook_readers WHERE user_id=$1`,
 		`DELETE FROM workspace.notebooks WHERE owner_id=$1`,
 		`UPDATE workspace.user_cleanup SET done=true WHERE user_id=$1`,

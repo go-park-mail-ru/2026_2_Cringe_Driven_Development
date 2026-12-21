@@ -104,6 +104,11 @@ jobs:
         run: |
           make agent-setup
           make services-test migration-test
+      - name: Check external MCP OAuth and batch admission
+        run: |
+          RUNTIME_TEST_DATABASE_URL="$SERVICE_TEST_DATABASE_URL" TEST_POSTGRES_DSN="$SERVICE_TEST_DATABASE_URL" go test -race -count=1 \
+            ./internal/mcp/... ./internal/runtimesession/adapters/postgres ./internal/notebook/adapters/postgres ./internal/app/onlineconf ./internal/app/workspace ./internal/transport/http \
+            -run 'MCP|OAuth|PKCE|ExchangeConcurrent|NotebookBatch|ReadWithoutRuntime|NotebookContentLimits|WorkspaceActor|ReadableCellProjection|OversizedRPCID'
 
   local-stack:
     name: Run local Compose stack and Python

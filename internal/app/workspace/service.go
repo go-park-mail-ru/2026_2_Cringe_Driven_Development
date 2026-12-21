@@ -17,6 +17,10 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/billing/yookassa"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/lifecycle"
+	mcphttp "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp/http"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp/oauth"
+	mcppostgres "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp/oauth/postgres"
+	mcptools "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp/tools"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/migration"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/cursor"
 	notebookidentity "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/identityrpc"
@@ -36,6 +40,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/storage/workspaceevents"
 	httptransport "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/middleware"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/http/security"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/mtls"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/transport/rpc"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -143,12 +148,31 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	if c.WorkersPaused {
 		billingSettings = billing.Settings{}
 	}
-	api, err := httptransport.NewWorkspaceRouter(httptransport.WorkspaceHandlers{
+	handlers := httptransport.WorkspaceHandlers{
 		NotebookHandler: notebookdelivery.NewHandler(books),
 		RuntimeHandler:  sessiondelivery.NewHandler(runtime).WithBilling(store, environmentsrpc.NewBilling(control, agent), key).WithSubscriptions(store, billingSettings),
 		Files:           sessiondelivery.NewWorkspaceFileHandler(files),
 		Events:          httptransport.NewNotebookEventsHandler(streamContext, eventService, c.HTTPTimeout),
-	}, verify, c.BFFKey, httpObserver(registry), httpMetrics)
+	}
+	var oauthStore *mcppostgres.Store
+	if c.MCP.Origin != "" {
+		oauthStore = mcppostgres.New(pool)
+		lookupNotebook := func(ctx context.Context, notebookID, userID int64) (string, bool, error) {
+			name, owner, lookupErr := bookStore.ReadableIdentity(ctx, notebookID, userID)
+			if errors.Is(lookupErr, notebooks.ErrNotebookNotFound) {
+				lookupErr = oauth.ErrNotFound
+			}
+			return name, owner, lookupErr
+		}
+		oauthService := oauth.NewService(c.MCP, oauthStore, lookupNotebook, nil)
+		mcpBooks := struct {
+			*notebookpostgres.NotebookRepository
+			*notebooks.NotebookUsecase
+		}{bookStore, books}
+		handlers.MCP = mcphttp.NewHandler(c.MCP, oauthService, mcptools.NewRegistry(mcpBooks, lookupNotebook, runtime), logger, c.Version)
+		handlers.MCPPrivate = mcphttp.NewConsentHandler(httptransport.BaseURL+"/mcp", oauthService, security.AuthenticateWorkspace(verify), logger)
+	}
+	api, err := httptransport.NewWorkspaceRouter(handlers, verify, c.BFFKey, httpObserver(registry), httpMetrics)
 	if err != nil {
 		return err
 	}
@@ -189,6 +213,9 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	background := []func(context.Context) error{probe, queueMetrics(registry, pool)}
 	if !c.WorkersPaused {
 		background = append(background, worker.Run, maintainNotebookEvents(registry, eventStore, logger))
+		if oauthStore != nil {
+			background = append(background, maintainMCPGrants(oauthStore, logger))
+		}
 	}
 	endpoints := []lifecycle.Endpoint{
 		lifecycle.HTTP(c.HTTPAddr, httpServer), lifecycle.RPC(c.GRPCAddr, rpcServer), lifecycle.HTTP(c.AdminAddr, lifecycle.Admin(ready, registry, httpMetrics)),
@@ -325,6 +352,23 @@ func maintainNotebookEvents(reg *prometheus.Registry, store *workspaceevents.Sto
 					oldest.Set(age)
 				} else if ctx.Err() == nil {
 					logger.Warn("notebook event retention metric unavailable")
+				}
+			}
+		}
+	}
+}
+
+func maintainMCPGrants(store *mcppostgres.Store, logger *slog.Logger) func(context.Context) error {
+	return func(ctx context.Context) error {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case now := <-ticker.C:
+				if err := store.Cleanup(ctx, now); err != nil && ctx.Err() == nil {
+					logger.Warn("mcp grant retention failed")
 				}
 			}
 		}

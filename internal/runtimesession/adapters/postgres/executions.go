@@ -137,7 +137,7 @@ func (s *Store) Admit(ctx context.Context, owner int64, sid uuid.UUID, r domain.
 	prior, e := readExecution(tx.QueryRow(ctx, "SELECT data FROM workspace.runtime_executions WHERE session_id=$1 AND id=$2", sid, r.ExecutionID))
 	if e == nil {
 		if !prior.Same(r) {
-			return prior, domain.ErrConflict
+			return prior, domain.ErrIdempotencyConflict
 		}
 		return prior, tx.Commit(ctx)
 	}
@@ -149,7 +149,12 @@ func (s *Store) Admit(ctx context.Context, owner int64, sid uuid.UUID, r domain.
 		return prior, e
 	}
 	if v.State != domain.Ready || v.StopOperation != "" {
-		return prior, domain.ErrConflict
+		return prior, domain.ErrRuntimeNotReady
+	}
+	if r.RequireQuota {
+		if err := checkExecutionQuota(ctx, tx, v); err != nil {
+			return prior, err
+		}
 	}
 	var queued int
 	e = tx.QueryRow(ctx, `SELECT count(*) FROM workspace.runtime_executions WHERE session_id=$1 AND data->'Public'->>'state' NOT IN ('SUCCEEDED','FAILED','INTERRUPTED','TIMED_OUT','CANCELLED','UNKNOWN','REJECTED')`, sid).Scan(&queued)
@@ -168,7 +173,7 @@ func (s *Store) Admit(ctx context.Context, owner int64, sid uuid.UUID, r domain.
 	}
 	hash := sha256.Sum256([]byte(code))
 	if hex.EncodeToString(hash[:]) != r.SourceHash {
-		return prior, domain.ErrConflict
+		return prior, domain.ErrSourceConflict
 	}
 	if _, e = domain.CommandPayload(domain.Command{ExecutionID: r.ExecutionID, Code: code, TimeoutSeconds: r.TimeoutSeconds}); e != nil {
 		return prior, e

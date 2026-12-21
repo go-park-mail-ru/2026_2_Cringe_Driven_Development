@@ -134,7 +134,7 @@ func (s *Store) Start(ctx context.Context, v domain.Session) (domain.Session, er
 	prior, e := readSession(tx.QueryRow(ctx, "SELECT data FROM workspace.runtime_sessions WHERE owner_id=$1 AND request_id=$2", v.OwnerID, v.RequestID))
 	if e == nil {
 		if prior.NotebookID != v.NotebookID || prior.Language != v.Language {
-			return v, domain.ErrConflict
+			return v, domain.ErrIdempotencyConflict
 		}
 		return prior, tx.Commit(ctx)
 	}

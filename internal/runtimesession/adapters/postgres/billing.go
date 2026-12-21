@@ -84,6 +84,27 @@ func quotaDeadline(ctx context.Context, tx pgx.Tx, owner int64, id uuid.UUID, re
 	}
 }
 
+// checkExecutionQuota использует тот же дедлайн, что штатная проверка worker.
+func checkExecutionQuota(ctx context.Context, tx pgx.Tx, session D.Session) error {
+	var ready *time.Time
+	err := tx.QueryRow(ctx, "SELECT ready_at FROM workspace.runtime_usage WHERE session_id=$1", session.ID).Scan(&ready)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && ready == nil {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	now, err := databaseTime(ctx, tx)
+	if err != nil {
+		return err
+	}
+	deadline, err := quotaDeadline(ctx, tx, session.OwnerID, session.ID, *ready, now)
+	if err == nil && !deadline.After(now) {
+		return D.ErrQuotaExhausted
+	}
+	return err
+}
+
 // EnforceQuota фиксирует исчерпание под lease перед обращением к агенту.
 func (s *Store) EnforceQuota(ctx context.Context, l D.Lease) (bool, error) {
 	tx, err := s.db.Begin(ctx)

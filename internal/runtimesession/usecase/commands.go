@@ -36,6 +36,23 @@ func (s *Service) ExecuteBatch(ctx context.Context, owner int64, id uuid.UUID, r
 	return s.store.AdmitBatch(ctx, owner, id, r)
 }
 
+// ExecuteNotebookBatch ставит полный снимок ревизии или возвращает результат принятого запроса.
+func (s *Service) ExecuteNotebookBatch(ctx context.Context, owner int64, id uuid.UUID, request D.NotebookBatchRequest) (D.Batch, error) {
+	if err := request.Validate(); err != nil {
+		return D.Batch{}, err
+	}
+	r := D.BatchRequest{RequestID: request.RequestID, ExpectedRevision: request.ExpectedRevision, TimeoutSeconds: 300}
+	if s.runAll != nil {
+		enabled, err := s.runAll(ctx)
+		if err != nil {
+			r.NewRunError = err
+		} else if !enabled {
+			r.NewRunError = D.ErrRunAllDisabled
+		}
+	}
+	return s.store.AdmitBatch(ctx, owner, id, r)
+}
+
 // Inspect проверяет ID команды и сохраняет инспекцию до её отправки агенту.
 func (s *Service) Inspect(ctx context.Context, owner int64, id uuid.UUID, r D.InspectRequest) (D.Inspection, error) {
 	if err := r.Validate(); err != nil {

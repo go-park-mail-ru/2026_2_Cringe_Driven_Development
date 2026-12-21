@@ -85,6 +85,8 @@ type ExecuteRequest struct {
 	SourceHash string `json:"source_hash"`
 	// TimeoutSeconds Допустимое время выполнения команды в секундах.
 	TimeoutSeconds float64 `json:"timeout_seconds"`
+	// RequireQuota проверяет текущий остаток перед новым исполнением MCP.
+	RequireQuota bool `json:"-"`
 }
 
 // Validate проверяет обязательные идентификаторы и допустимые параметры запроса до записи или внешнего

@@ -389,3 +389,53 @@ RUNTIME_TEST_DATABASE_URL='<одноразовая PostgreSQL>' go test \
 Первый набор включает HTTP-заглушку ЮKassa; второй проверяет PostgreSQL,
 повторы, отмену и квоту. Для живой оплаты нужны отдельные данные тестового
 магазина, а для проверки браузерного возврата — BFF.
+
+## Внешний MCP
+
+Workspace включает маршруты MCP, когда заданы все настройки:
+
+| Настройка | Значение |
+|---|---|
+| `MCP_PUBLIC_ORIGIN` | HTTPS origin Cellestial без пути, query и завершающего слеша |
+| `MCP_CLIENT_ID` | Статический идентификатор публичного клиента |
+| `MCP_CLIENT_NAME` | Имя клиента для формы согласия |
+| `MCP_REDIRECT_URI` | Точный loopback callback, например `http://127.0.0.1:38766/callback` |
+
+Перед запуском примените очередную миграцию Workspace штатной
+командой migrate. С нулевым набором настроек существующий Workspace
+запускается без MCP. Пример клиента — в [README](../README.md#внешний-mcp).
+
+На публичном origin BFF проксирует четыре пути на Workspace mTLS listener:
+`/mcp`, `/oauth/token`, `/.well-known/oauth-protected-resource/mcp` и
+`/.well-known/oauth-authorization-server`. Передавайте Authorization
+MCP-клиента, Content-Type, Origin и MCP-Protocol-Version; исключайте
+браузерные cookies, JWT приложения и подмену канонического origin.
+Сохраняйте статусы ответа и заголовки `WWW-Authenticate` и `Allow`.
+MCP ограничивает сериализованный JSON-RPC ID 1024 байтами, POST — 8 МиБ,
+ответ — 2 МиБ.
+
+BFF обслуживает `GET /oauth/authorize`, переводит браузер через
+действующий вход и связывает ID согласия с браузером. Форма подтверждает
+название блокнота и защищает POST от CSRF. Все запросы BFF ниже идут
+с его сертификатом и `X-BFF-Key`. Для операций со стороны пользователя
+BFF передаёт текущий Identity access JWT в Authorization.
+
+| Закрытая операция Workspace | JSON на входе | Успех |
+|---|---|---|
+| POST `/api/v1/mcp/consents` | OAuth query как map из имён в массивы значений, например `{"client_id":["codex-cellestial"],…}`. Identity JWT не требуется | 200 и `{"id":"…"}` |
+| POST `/api/v1/mcp/consents/{id}/preview` | `{"notebook_id":123}` | 200 с `client_name`, `notebook_id`, `notebook_name`, `can_edit`, `can_run` |
+| POST `/api/v1/mcp/consents/{id}/decision` | `{"notebook_id":123,"approve":true,"edit":false,"run":false}` | 200 и `{"redirect_uri":"…"}` |
+| GET `/api/v1/mcp/grants` | — | 200 и массив с `id`, `notebook_id`, `client_id`, `scope`, `expires_at` |
+| DELETE `/api/v1/mcp/grants/{id}` | — | 204 |
+
+`scope` в списке выдач — битовая маска read (1), edit (2), run (4).
+Ошибки логики закрытых операций имеют вид `{"error":"…"}`. Действуют
+`invalid_request` и `invalid_scope` для 400, `access_denied` для 403,
+`not_found` для 404. Ошибки S2S и Identity используют общий формат
+Workspace. BFF перенаправляет браузер по полученному redirect_uri при
+подтверждении или отказе. Не логируйте URL с OAuth state и кодом.
+
+Для флага Run All Workspace передаёт подтверждённый ID через
+`X-Workspace-Actor` во внутренний OnlineConf scope. OnlineConf принимает
+этот формат только с Workspace mTLS и его сервисным ключом, без
+Authorization. Токен MCP остаётся на границе Workspace.

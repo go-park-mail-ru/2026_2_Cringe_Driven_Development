@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/observability"
@@ -29,6 +30,15 @@ type Settings struct {
 }
 
 type bearerKey struct{}
+type workspaceActorKey struct{}
+
+// WorkspaceActorHeader передаёт подтверждённого Workspace пользователя по mTLS.
+const WorkspaceActorHeader = "X-Workspace-Actor"
+
+// WithWorkspaceActor переносит подтверждённый Workspace идентификатор пользователя в OnlineConf.
+func WithWorkspaceActor(ctx context.Context, userID int64) context.Context {
+	return context.WithValue(ctx, workspaceActorKey{}, userID)
+}
 
 // WithBearer сохраняет проверенный токен для запроса настроек той же сессии.
 func WithBearer(ctx context.Context, token string) context.Context {
@@ -68,14 +78,23 @@ func newReader(baseURL, header, key string, tlsConfig *tls.Config, metrics *obse
 	}
 	return func(ctx context.Context, path, operation string) (io.ReadCloser, error) {
 		token, _ := ctx.Value(bearerKey{}).(string)
-		if token == "" || baseURL == "" || (header != "" && key == "") {
+		actor, _ := ctx.Value(workspaceActorKey{}).(int64)
+		workspaceActor := token == "" && actor > 0 && header == WorkspaceKeyHeader && path == ScopePath && tlsConfig != nil
+		if token == "" && !workspaceActor || baseURL == "" || header != "" && key == "" {
 			return nil, ErrUnavailable
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, nil)
 		if err != nil {
 			return nil, ErrUnavailable
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
+		if workspaceActor {
+			if req.URL.Scheme != "https" {
+				return nil, ErrUnavailable
+			}
+			req.Header.Set(WorkspaceActorHeader, strconv.FormatInt(actor, 10))
+		} else {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
 		if header != "" {
 			req.Header.Set(header, key)
 		}
