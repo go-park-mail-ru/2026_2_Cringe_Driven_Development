@@ -32,6 +32,12 @@ func (r *NotebookRepository) ListPage(ctx context.Context, userID int64, q useca
 		args = append(args, "%"+pattern+"%")
 		filter = `n.name ILIKE $2 ESCAPE E'\\'`
 	}
+	switch q.Access {
+	case usecase.ListAccessOwned:
+		filter += " AND n.owner_id=$1"
+	case usecase.ListAccessSharedWithMe:
+		filter += " AND n.owner_id<>$1"
+	}
 	if err = tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE `+filter+`) `+source, args...).Scan(&result.TotalCount, &result.MatchedCount); err != nil {
 		return result, err
 	}
@@ -47,10 +53,11 @@ func (r *NotebookRepository) ListPage(ctx context.Context, userID int64, q useca
 		pageArgs = append(pageArgs, q.After.UpdatedAt, q.After.ID)
 	}
 	pageArgs = append(pageArgs, q.Limit+1)
-	// Сначала выделяем страницу, чтобы считать только комментарии к её блокнотам.
+	// Сначала выделяем страницу, чтобы считать комментарии и проверять читателей только у её блокнотов.
 	query := `WITH page AS (
 		SELECT n.id,n.name,n.cells_count,n.preview_code,n.updated_at,n.owner_id,
-			CASE WHEN n.owner_id=$1 THEN 'owner' ELSE nr.role END AS role
+			CASE WHEN n.owner_id=$1 THEN 'owner' ELSE nr.role END AS role,
+			n.link_token IS NOT NULL AS has_link
 		` + source + where + `
 		ORDER BY updated_at DESC,id DESC LIMIT $` + strconv.Itoa(len(pageArgs)) + `
 	), comment_counts AS (
@@ -58,7 +65,8 @@ func (r *NotebookRepository) ListPage(ctx context.Context, userID int64, q useca
 		FROM workspace.cell_comments c JOIN page p ON p.id=c.notebook_id
 		GROUP BY c.notebook_id
 	)
-	SELECT p.id,p.name,p.cells_count,p.preview_code,p.updated_at,COALESCE(cc.total,0),p.owner_id,p.role
+	SELECT p.id,p.name,p.cells_count,p.preview_code,p.updated_at,COALESCE(cc.total,0),p.owner_id,p.role,
+		p.owner_id<>$1 OR p.has_link OR EXISTS (SELECT 1 FROM workspace.notebook_readers r WHERE r.notebook_id=p.id) AS is_shared
 	FROM page p LEFT JOIN comment_counts cc ON cc.notebook_id=p.id
 	ORDER BY p.updated_at DESC,p.id DESC`
 	rows, err := tx.Query(ctx, query, pageArgs...)
@@ -67,7 +75,7 @@ func (r *NotebookRepository) ListPage(ctx context.Context, userID int64, q useca
 	}
 	for rows.Next() {
 		var n domain.NotebookSummary
-		if err = rows.Scan(&n.ID, &n.Name, &n.CellsCount, &n.PreviewCode, &n.UpdatedAt, &n.CommentsCount, &n.OwnerID, &n.Role); err != nil {
+		if err = rows.Scan(&n.ID, &n.Name, &n.CellsCount, &n.PreviewCode, &n.UpdatedAt, &n.CommentsCount, &n.OwnerID, &n.Role, &n.IsShared); err != nil {
 			rows.Close()
 			return result, err
 		}

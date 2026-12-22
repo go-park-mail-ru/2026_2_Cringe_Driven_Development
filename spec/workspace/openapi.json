@@ -2092,6 +2092,16 @@
             "example": "note"
           },
           {
+            "name": "access",
+            "in": "query",
+            "required": false,
+            "description": "Фильтр по виду доступа: owned — только собственные блокноты, shared_with_me — только доступные по приглашению. Без параметра — весь список. Сочетается с search. Пустое или другое значение: 400 validation_error.",
+            "schema": {
+              "$ref": "#/components/schemas/NotebookListAccess"
+            },
+            "example": "shared_with_me"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2108,7 +2118,7 @@
             "name": "cursor",
             "in": "query",
             "required": false,
-            "description": "Непрозрачный next_cursor предыдущей страницы для того же пользователя и TrimSpace(search), включая регистр. Размер limit можно менять. Пустой, повреждённый или неподходящий курсор: 400 validation_error.",
+            "description": "Непрозрачный next_cursor предыдущей страницы для того же пользователя, access и TrimSpace(search), включая регистр. Размер limit можно менять. Пустой, повреждённый или неподходящий курсор: 400 validation_error.",
             "schema": {
               "type": "string",
               "minLength": 1
@@ -2135,7 +2145,8 @@
                       "has_active_session": false,
                       "comments_count": 4,
                       "owner_login": "alice",
-                      "role": "commenter"
+                      "role": "commenter",
+                      "is_shared": true
                     }
                   ],
                   "next_cursor": null,
@@ -9508,6 +9519,11 @@
             ],
             "description": "Роль текущего пользователя.",
             "example": "commenter"
+          },
+          "is_shared": {
+            "type": "boolean",
+            "description": "Блокнот доступен текущему пользователю по приглашению либо он владелец и у блокнота есть хотя бы один читатель или действующая публичная ссылка.",
+            "example": true
           }
         },
         "required": [
@@ -9519,7 +9535,8 @@
           "has_active_session",
           "comments_count",
           "owner_login",
-          "role"
+          "role",
+          "is_shared"
         ],
         "additionalProperties": false
       },
@@ -10459,6 +10476,15 @@
           "source"
         ]
       },
+      "NotebookListAccess": {
+        "type": "string",
+        "enum": [
+          "owned",
+          "shared_with_me"
+        ],
+        "description": "Вид доступа для фильтра списка: собственные блокноты или доступные по приглашению.",
+        "example": "shared_with_me"
+      },
       "NotebookListPage": {
         "type": "object",
         "additionalProperties": false,
@@ -10486,13 +10512,13 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "Число доступных блокнотов после поиска по имени, до применения cursor и limit."
+            "description": "Число доступных блокнотов после поиска по имени и фильтра access, до применения cursor и limit."
           },
           "total_count": {
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "Число всех доступных блокнотов до применения search, cursor и limit."
+            "description": "Число всех доступных блокнотов до применения search, access, cursor и limit."
           }
         }
       },

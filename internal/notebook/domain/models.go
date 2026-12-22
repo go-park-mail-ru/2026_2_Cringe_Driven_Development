@@ -55,6 +55,7 @@ type NotebookSummary struct {
 	OwnerID          int64
 	OwnerLogin       string
 	Role             NotebookListRole
+	IsShared         bool
 	PreviewCode      string
 	HasActiveSession bool
 	ID               int64

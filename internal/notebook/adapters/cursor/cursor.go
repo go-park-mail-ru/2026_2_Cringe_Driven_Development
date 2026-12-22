@@ -17,11 +17,13 @@ type Codec struct{ key []byte }
 
 // payload хранит подписанные данные курсора и его привязку к фильтру.
 type payload struct {
-	Version    int       `json:"v"`
-	OwnerID    int64     `json:"owner_id"`
-	SearchHash [32]byte  `json:"search_hash"`
-	UpdatedAt  time.Time `json:"updated_at"`
-	ID         int64     `json:"id"`
+	Version    int      `json:"v"`
+	OwnerID    int64    `json:"owner_id"`
+	SearchHash [32]byte `json:"search_hash"`
+	// Пустой фильтр не пишем: курсоры, выданные до его появления, остаются действительными.
+	Access    usecase.ListAccess `json:"access,omitempty"`
+	UpdatedAt time.Time          `json:"updated_at"`
+	ID        int64              `json:"id"`
 }
 
 // New создаёт подписанный курсор из ключа приложения.
@@ -38,20 +40,20 @@ func (c *Codec) signature(data []byte) []byte {
 	return mac.Sum(nil)
 }
 
-// Encode подписывает позицию position для владельца ownerID и поиска search.
-func (c *Codec) Encode(ownerID int64, search string, position usecase.ListPosition) (string, error) {
+// Encode подписывает позицию position для владельца ownerID, поиска search и фильтра access.
+func (c *Codec) Encode(ownerID int64, search string, access usecase.ListAccess, position usecase.ListPosition) (string, error) {
 	if ownerID <= 0 || position.ID <= 0 || position.UpdatedAt.IsZero() {
 		return "", usecase.ErrInvalidList
 	}
-	data, err := json.Marshal(payload{Version: 1, OwnerID: ownerID, SearchHash: sha256.Sum256([]byte(search)), UpdatedAt: position.UpdatedAt.UTC(), ID: position.ID})
+	data, err := json.Marshal(payload{Version: 1, OwnerID: ownerID, SearchHash: sha256.Sum256([]byte(search)), Access: access, UpdatedAt: position.UpdatedAt.UTC(), ID: position.ID})
 	if err != nil {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(data) + "." + base64.RawURLEncoding.EncodeToString(c.signature(data)), nil
 }
 
-// Decode проверяет подпись token и его привязку к ownerID и search.
-func (c *Codec) Decode(token string, ownerID int64, search string) (usecase.ListPosition, error) {
+// Decode проверяет подпись token и его привязку к ownerID, search и access.
+func (c *Codec) Decode(token string, ownerID int64, search string, access usecase.ListAccess) (usecase.ListPosition, error) {
 	invalid := usecase.ErrInvalidList
 	// All generated tokens are small and fixed-size except for bounded timestamp text.
 	if len(token) > 2048 {
@@ -70,7 +72,7 @@ func (c *Codec) Decode(token string, ownerID int64, search string) (usecase.List
 		return usecase.ListPosition{}, invalid
 	}
 	var p payload
-	if err = json.Unmarshal(data, &p); err != nil || p.Version != 1 || p.OwnerID <= 0 || p.OwnerID != ownerID || p.SearchHash != sha256.Sum256([]byte(search)) || p.ID <= 0 || p.UpdatedAt.IsZero() {
+	if err = json.Unmarshal(data, &p); err != nil || p.Version != 1 || p.OwnerID <= 0 || p.OwnerID != ownerID || p.SearchHash != sha256.Sum256([]byte(search)) || p.Access != access || p.ID <= 0 || p.UpdatedAt.IsZero() {
 		return usecase.ListPosition{}, invalid
 	}
 	return usecase.ListPosition{UpdatedAt: p.UpdatedAt, ID: p.ID}, nil

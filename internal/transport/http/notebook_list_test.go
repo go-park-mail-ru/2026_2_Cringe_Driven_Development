@@ -26,6 +26,7 @@ func TestNotebookListPipeline(t *testing.T) {
 	}{
 		{"", 200}, {"?search=note&limit=1", 200}, {"?limit=100", 200},
 		{"?limit=", 400}, {"?limit=0", 400}, {"?limit=-1", 400}, {"?limit=101", 400}, {"?limit=1.5", 400}, {"?limit=abc", 400}, {"?cursor=", 400},
+		{"?access=owned", 200}, {"?access=shared_with_me", 200}, {"?access=", 400}, {"?access=OWNED", 400}, {"?access=public", 400},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			f := newRouterFixture(t)
@@ -33,6 +34,9 @@ func TestNotebookListPipeline(t *testing.T) {
 				f.notebooks.EXPECT().List(gomock.Any(), int64(1), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, in usecase.ListInput) (usecase.ListPage, error) {
 					if tc.query == "?search=note&limit=1" && (in.Search != "note" || in.Limit == nil || *in.Limit != 1) {
 						t.Fatalf("params: %+v", in)
+					}
+					if want := strings.TrimPrefix(tc.query, "?access="); want != tc.query && string(in.Access) != want {
+						t.Fatalf("access: %+v", in)
 					}
 					return usecase.ListPage{MatchedCount: 0, TotalCount: 7}, nil
 				})
@@ -100,11 +104,11 @@ func TestNotebookListCursorPipeline(t *testing.T) {
 	if err = json.Unmarshal(rec.Body.Bytes(), &last); err != nil || rec.Code != 200 || last.NextCursor != nil || len(last.Items) != 1 || last.Items[0].Id != 1 || last.MatchedCount != 2 || last.TotalCount != 3 {
 		t.Fatalf("last: %s %v", rec.Body, err)
 	}
-	foreign, err := codec.Encode(2, "note", usecase.ListPosition{ID: 1, UpdatedAt: stamp})
+	foreign, err := codec.Encode(2, "note", usecase.ListAccessAll, usecase.ListPosition{ID: 1, UpdatedAt: stamp})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, query := range []string{"?cursor=broken", "?search=NOTE&cursor=" + url.QueryEscape(*first.NextCursor), "?search=note&cursor=" + url.QueryEscape(foreign)} {
+	for _, query := range []string{"?cursor=broken", "?search=NOTE&cursor=" + url.QueryEscape(*first.NextCursor), "?search=note&cursor=" + url.QueryEscape(foreign), "?search=note&access=owned&cursor=" + url.QueryEscape(*first.NextCursor)} {
 		rec = call(query)
 		if rec.Code != 400 || !strings.Contains(rec.Body.String(), `"code":"validation_error"`) {
 			t.Fatalf("bad cursor: %d %s", rec.Code, rec.Body)
