@@ -415,20 +415,24 @@ MCP ограничивает сериализованный JSON-RPC ID 1024 б�
 ответ — 2 МиБ.
 
 BFF обслуживает `GET /oauth/authorize`, переводит браузер через
-действующий вход и связывает ID согласия с браузером. Форма подтверждает
-название блокнота и защищает POST от CSRF. Все запросы BFF ниже идут
+действующий вход и связывает ID согласия с браузером. BFF запрашивает preview до показа согласия. Форма подтверждает доступ
+к личным и явно расшаренным блокнотам и защищает POST от CSRF. Все запросы BFF ниже идут
 с его сертификатом и `X-BFF-Key`. Для операций со стороны пользователя
 BFF передаёт текущий Identity access JWT в Authorization.
 
 | Закрытая операция Workspace | JSON на входе | Успех |
 |---|---|---|
 | POST `/api/v1/mcp/consents` | OAuth query как map из имён в массивы значений, например `{"client_id":["codex-cellestial"],…}`. Identity JWT не требуется | 200 и `{"id":"…"}` |
-| POST `/api/v1/mcp/consents/{id}/preview` | `{"notebook_id":123}` | 200 с `client_name`, `notebook_id`, `notebook_name`, `can_edit`, `can_run` |
-| POST `/api/v1/mcp/consents/{id}/decision` | `{"notebook_id":123,"approve":true,"edit":false,"run":false}` | 200 и `{"redirect_uri":"…"}` |
-| GET `/api/v1/mcp/grants` | — | 200 и массив с `id`, `notebook_id`, `client_id`, `scope`, `expires_at` |
+| POST `/api/v1/mcp/consents/{id}/preview` | `{}` | 200 с `client_name`, `expires_at` |
+| POST `/api/v1/mcp/consents/{id}/decision` | `{"approve":true}` или `{"approve":false}` | 200 и `{"redirect_uri":"…"}` |
+| GET `/api/v1/mcp/grants` | — | 200 и массив с `id`, `client_name`, `expires_at` |
 | DELETE `/api/v1/mcp/grants/{id}` | — | 204 |
 
-`scope` в списке выдач — битовая маска read (1), edit (2), run (4).
+OAuth использует scope `notebooks:access`. Токен действует 30 дней, в
+списке видны действующие токены. После истечения срока или отзыва
+`/mcp` возвращает 401 с `error="invalid_token"` в `WWW-Authenticate`.
+После применения миграции `00011_mcp_account_grants.sql` владельцы прежних
+выдач подтверждают доступ заново.
 Ошибки логики закрытых операций имеют вид `{"error":"…"}`. Действуют
 `invalid_request` и `invalid_scope` для 400, `access_denied` для 403,
 `not_found` для 404. Ошибки S2S и Identity используют общий формат

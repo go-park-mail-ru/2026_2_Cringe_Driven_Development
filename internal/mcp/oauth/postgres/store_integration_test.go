@@ -1,7 +1,6 @@
 package postgres
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -12,9 +11,13 @@ import (
 	"time"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp/oauth"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/migration"
 	nbpg "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/postgres"
 	N "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/testutil/pgtest"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/migrations"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 )
 
 // TestExchangeConcurrentAndRevoke проверяет единственный обмен, сроки и отзыв реальных записей PostgreSQL.
@@ -25,16 +28,11 @@ func TestExchangeConcurrentAndRevoke(t *testing.T) {
 	if err := pool.QueryRow(ctx, "INSERT INTO identity.users(login,password_hash) VALUES('mcp-test','hash') RETURNING id").Scan(&owner); err != nil {
 		t.Fatal(err)
 	}
-	book, createErr := nbpg.NewNotebookRepository(pool).Create(ctx, N.Notebook{OwnerID: owner, Name: "MCP test", Document: N.Document{NBFormat: 4, NBFormatMinor: 5}})
-	if createErr != nil {
-		t.Fatal(createErr)
-	}
 	config := oauth.Config{Origin: "https://cellestial.example", ClientID: "codex", ClientName: "Codex", RedirectURI: "http://127.0.0.1:38300/callback"}
 	now := time.Now()
-	origin := now
-	s := oauth.NewService(config, New(pool), func(_ context.Context, notebook, user int64) (string, bool, error) {
-		return book.Name, notebook == book.ID && user == owner, nil
-	}, func() time.Time { return now })
+	origin := now.Truncate(time.Microsecond)
+	now = origin
+	s := oauth.NewService(config, New(pool), func() time.Time { return now })
 	verifier := strings.Repeat("x", 43)
 	digest := sha256.Sum256([]byte(verifier))
 	values := url.Values{
@@ -48,13 +46,13 @@ func TestExchangeConcurrentAndRevoke(t *testing.T) {
 		if beginErr != nil {
 			t.Fatal(beginErr)
 		}
-		if _, err := s.ConsentFor(ctx, consent.ID, owner, book.ID); err != nil {
+		if _, err := s.ConsentFor(ctx, consent.ID, owner); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Decide(ctx, consent.ID, owner+1, book.ID, oauth.Decision{Approve: true}); !errors.Is(err, oauth.ErrAccessDenied) {
+		if _, err := s.Decide(ctx, consent.ID, owner+1, true); !errors.Is(err, oauth.ErrAccessDenied) {
 			t.Fatalf("changed principal: %v", err)
 		}
-		callback, err := s.Decide(ctx, consent.ID, owner, book.ID, oauth.Decision{Approve: true, Run: true})
+		callback, err := s.Decide(ctx, consent.ID, owner, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +94,7 @@ func TestExchangeConcurrentAndRevoke(t *testing.T) {
 		case result.err == nil:
 			success++
 			raw = result.token.AccessToken
-			if result.token.ExpiresIn != 1800 || result.token.Scope != "notebook:read notebook:run" {
+			if result.token.ExpiresIn != 2592000 || result.token.Scope != oauth.AccountScope {
 				t.Fatal("wrong token scope or TTL")
 			}
 		case errors.Is(result.err, oauth.ErrInvalidGrant):
@@ -109,14 +107,31 @@ func TestExchangeConcurrentAndRevoke(t *testing.T) {
 		t.Fatalf("exchanges: %d accepted, %d rejected", success, rejected)
 	}
 	grant, authenticateErr := s.Authenticate(ctx, raw)
-	if authenticateErr != nil || grant.UserID != owner || grant.NotebookID != book.ID {
+	if authenticateErr != nil || grant.UserID != owner {
 		t.Fatalf("wrong authentication: %v", authenticateErr)
 	}
-	now = origin.Add(30 * time.Minute)
+	grants, listErr := s.ListGrants(ctx, owner)
+	if listErr != nil || len(grants) != 1 || grants[0].ID != grant.ID || grants[0].ClientName != config.ClientName || !grants[0].ExpiresAt.Equal(origin.Add(30*24*time.Hour)) {
+		t.Fatalf("issued grants: %+v, %v", grants, listErr)
+	}
+	now = origin.Add(30*24*time.Hour - time.Microsecond)
+	if _, err := s.Authenticate(ctx, raw); err != nil {
+		t.Fatalf("token expired before 30 days: %v", err)
+	}
+	now = origin.Add(30 * 24 * time.Hour)
 	if _, err := s.Authenticate(ctx, raw); !errors.Is(err, oauth.ErrInvalidToken) {
 		t.Fatalf("expired token: %v", err)
 	}
 	now = origin
+	if _, err := pool.Exec(ctx, "UPDATE workspace.user_guards SET deleting=true WHERE user_id=$1", owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Authenticate(ctx, raw); !errors.Is(err, oauth.ErrInvalidToken) {
+		t.Fatalf("deleting account token: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE workspace.user_guards SET deleting=false WHERE user_id=$1", owner); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Revoke(ctx, owner+1, grant.ID); !errors.Is(err, oauth.ErrNotFound) {
 		t.Fatalf("foreign revocation: %v", err)
 	}
@@ -127,19 +142,71 @@ func TestExchangeConcurrentAndRevoke(t *testing.T) {
 		t.Fatalf("revoked token: %v", err)
 	}
 	request = createCode()
-	grants, err := s.ListGrants(ctx, owner)
-	if err != nil || len(grants) != 1 {
-		t.Fatalf("issued grant count: %d, %v", len(grants), err)
-	}
-	if err := s.Revoke(ctx, owner, grants[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Exchange(ctx, request); !errors.Is(err, oauth.ErrInvalidGrant) {
-		t.Fatalf("code redeemed after revoke: %v", err)
+	grants, listErr = s.ListGrants(ctx, owner)
+	if listErr != nil || len(grants) != 0 {
+		t.Fatalf("pending code must not appear as an active grant: %+v, %v", grants, listErr)
 	}
 	request = createCode()
 	now = origin.Add(2 * time.Minute)
 	if _, err := s.Exchange(ctx, request); !errors.Is(err, oauth.ErrInvalidGrant) {
 		t.Fatalf("expired code: %v", err)
+	}
+}
+
+func TestMCPAccountMigrationInvalidatesNotebookGrants(t *testing.T) {
+	ctx := t.Context()
+	pool := pgtest.NewDatabase(t, "SERVICE_TEST_DATABASE_URL")
+	files, sourceErr := migrations.ServiceSource("workspace")
+	if sourceErr != nil {
+		t.Fatal(sourceErr)
+	}
+	db := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = db.Close() })
+	provider, providerErr := goose.NewProvider(goose.DialectPostgres, db, files, goose.WithTableName("workspace.goose_db_version"))
+	if providerErr != nil {
+		t.Fatal(providerErr)
+	}
+	if _, err := provider.DownTo(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	var user int64
+	if err := pool.QueryRow(ctx, "INSERT INTO identity.users(login,password_hash) VALUES('mcp-legacy','fixture') RETURNING id").Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	book, createErr := nbpg.NewNotebookRepository(pool).Create(ctx, N.Notebook{OwnerID: user, Name: "Legacy MCP", Document: N.Document{NBFormat: 4, NBFormatMinor: 5}})
+	if createErr != nil {
+		t.Fatal(createErr)
+	}
+	cfg := oauth.Config{Origin: "https://cellestial.example", ClientID: "codex", ClientName: "Codex", RedirectURI: "http://127.0.0.1:38300/callback"}
+	rawToken, rawCode := strings.Repeat("A", 43), strings.Repeat("B", 42)+"A"
+	tokenHash, codeHash := sha256.Sum256([]byte(rawToken)), sha256.Sum256([]byte(rawCode))
+	if _, err := pool.Exec(ctx, `INSERT INTO workspace.mcp_grants
+		(user_id,notebook_id,client_id,resource,redirect_uri,challenge,scope,code_hash,code_expires_at,token_hash,token_expires_at)
+		VALUES($1,$2,$3,$4,$5,'challenge',1,$6,now()+interval '2 minutes',$7,now()+interval '30 minutes'),
+		      ($1,$2,$3,$4,$5,'challenge',1,$8,now()+interval '2 minutes',NULL,NULL)`,
+		user, book.ID, cfg.ClientID, cfg.Resource(), cfg.RedirectURI, []byte("used-code"), tokenHash[:], codeHash[:]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO workspace.mcp_consents(id,request,user_id,notebook_id,expires_at)
+		VALUES('legacy-consent','{}',$1,$2,now()+interval '15 minutes')`, user, book.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := migration.Up(ctx, pool, migration.Workspace); err != nil {
+		t.Fatal(err)
+	}
+	var remaining int
+	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM workspace.mcp_grants)+(SELECT count(*) FROM workspace.mcp_consents)").Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("legacy OAuth records remaining: %d, %v", remaining, err)
+	}
+	service := oauth.NewService(cfg, New(pool), nil)
+	if _, err := service.Authenticate(ctx, rawToken); !errors.Is(err, oauth.ErrInvalidToken) {
+		t.Fatalf("legacy token accepted: %v", err)
+	}
+	req := oauth.TokenRequest{Code: rawCode, ClientID: cfg.ClientID, Resource: cfg.Resource(), RedirectURI: cfg.RedirectURI}
+	if _, err := service.Exchange(ctx, req); !errors.Is(err, oauth.ErrInvalidGrant) {
+		t.Fatalf("legacy code accepted: %v", err)
+	}
+	if _, err := service.ConsentFor(ctx, "legacy-consent", user); !errors.Is(err, oauth.ErrNotFound) {
+		t.Fatalf("legacy consent accepted: %v", err)
 	}
 }

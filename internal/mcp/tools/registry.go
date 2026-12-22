@@ -6,18 +6,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sort"
+	"fmt"
+	"regexp"
+	"strconv"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp/oauth"
 	N "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	notebooks "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	R "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/spec/workspace/mcp"
 	"github.com/google/uuid"
 )
 
 // Notebook предоставляет согласованное чтение и штатное редактирование.
 type Notebook interface {
+	List(context.Context, int64, notebooks.ListInput) (notebooks.ListPage, error)
+	ReadableIdentity(context.Context, int64, int64) (string, bool, error)
 	ReadableCellIndex(context.Context, int64, int64) (N.Content, error)
 	ReadableCell(context.Context, int64, int64, string, int) (N.CellChange, int, error)
 	EditCell(context.Context, int64, int64, string, string, string) (N.CellChange, error)
@@ -32,100 +37,89 @@ type Runtime interface {
 	ExecuteNotebookBatch(context.Context, int64, uuid.UUID, R.NotebookBatchRequest) (R.Batch, error)
 }
 
-// Registry проверяет область выдачи и вызывает операции Workspace.
+// Registry проверяет текущие права и вызывает операции Workspace.
 type Registry struct {
 	notebooks Notebook
-	lookup    oauth.LookupNotebook
 	runtime   Runtime
 	catalog   []entry
 }
 
+type target struct {
+	userID, notebookID int64
+}
+
+type inputProperty struct {
+	Type      string `json:"type"`
+	MinLength int    `json:"minLength"`
+	MaxLength int    `json:"maxLength"`
+	Minimum   int    `json:"minimum"`
+	Maximum   int    `json:"maximum"`
+	Pattern   string `json:"pattern"`
+	Format    string `json:"format"`
+}
+
+type inputSchema struct {
+	Properties map[string]inputProperty `json:"properties"`
+	Required   []string                 `json:"required"`
+}
+
 type entry struct {
-	inputs properties
-	mcp.Definition
-	scope  oauth.Scope
-	invoke func(context.Context, oauth.Grant, map[string]string) (any, error)
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Input       json.RawMessage `json:"inputSchema"`
+	Output      json.RawMessage `json:"outputSchema"`
+	schema      inputSchema
+	ownerOnly   bool
+	invoke      func(context.Context, target, map[string]string) (any, error)
 }
 
-// NewRegistry объявляет каталог встроенных инструментов блокнота.
-func NewRegistry(books Notebook, lookup oauth.LookupNotebook, runtime Runtime) *Registry {
-	r := &Registry{notebooks: books, lookup: lookup, runtime: runtime}
-	r.catalog = []entry{
-		define("read_notebook", "Read the saved notebook revision and ordered cells", oauth.Read, nil, fields("revision"), objectArray("cells", fields("cell_id", "type")), r.readNotebook),
-		define("read_cell", "Read a saved cell and its last saved output", oauth.Read, []string{"cell_id"}, fields("revision", "cell_id", "type", "source", "source_hash"),
-			properties{"position": scalar("integer"), "outputs": outputArray(), "execution_count": optionalCount(), "source_truncated": scalar("boolean"), "output_truncated": scalar("boolean")}, r.readCell),
-		define("edit_cell", "Replace a saved cell source if the notebook revision matches", oauth.Edit, []string{"cell_id", "expected_revision", "source"}, fields("revision", "source_hash"), nil, r.editCell),
-		define("start_runtime", "Start the Python runtime for the granted notebook", oauth.Run, []string{"request_id"}, fields("session_id", "status"), nil, r.startRuntime),
-		define("get_runtime_status", "Read the status of the notebook runtime", oauth.Run, []string{"session_id"}, fields("session_id", "status"), properties{"reason": scalar("string")}, r.runtimeStatus),
-		define("run_cell", "Queue a saved code cell if the source hash matches", oauth.Run, []string{"session_id", "execution_id", "cell_id", "source_hash"}, fields("session_id", "execution_id"), nil, r.runCell),
-		define("run_notebook", "Queue all saved code cells at a fixed notebook revision", oauth.Run, []string{"session_id", "request_id", "expected_revision"}, fields("session_id", "request_id"), properties{"execution_ids": map[string]any{"type": "array", "items": scalar("string")}}, r.runNotebook),
-		define("get_execution_status", "Read the status and output of a specific execution", oauth.Run, []string{"session_id", "execution_id"}, fields("session_id", "execution_id", "status"),
-			properties{"outputs": outputArray(), "execution_count": optionalCount(), "output_truncated": scalar("boolean")}, r.executionStatus),
+// NewRegistry связывает контракт инструментов с реализацией.
+func NewRegistry(books Notebook, runtime Runtime) (*Registry, error) {
+	r := &Registry{notebooks: books, runtime: runtime}
+	var catalog struct {
+		Tools []entry `json:"tools"`
 	}
-	return r
-}
-
-type properties map[string]any
-
-func scalar(kind string) map[string]any { return map[string]any{"type": kind} }
-
-func outputArray() map[string]any {
-	return map[string]any{"type": "array", "items": scalar("object")}
-}
-
-func optionalCount() map[string]any {
-	return map[string]any{"type": []string{"integer", "null"}}
-}
-
-func fields(names ...string) properties {
-	result := make(properties, len(names))
-	for _, name := range names {
-		result[name] = scalar("string")
+	if err := json.Unmarshal([]byte(mcpspec.ToolCatalog()), &catalog); err != nil {
+		return nil, fmt.Errorf("decode MCP catalog: %w", err)
 	}
-	return result
-}
-
-func objectArray(name string, item properties) properties {
-	return properties{name: map[string]any{"type": "array", "items": schema(item, []string{"cell_id", "type"})}}
-}
-
-func schema(p properties, required []string) map[string]any {
-	s := map[string]any{"type": "object", "properties": p, "additionalProperties": false}
-	if len(required) > 0 {
-		s["required"] = required
+	actions := map[string]struct {
+		invoke    func(context.Context, target, map[string]string) (any, error)
+		ownerOnly bool
+	}{
+		"list_notebooks":       {r.listNotebooks, false},
+		"read_notebook":        {r.readNotebook, false},
+		"read_cell":            {r.readCell, false},
+		"edit_cell":            {r.editCell, true},
+		"start_runtime":        {r.startRuntime, true},
+		"get_runtime_status":   {r.runtimeStatus, true},
+		"run_cell":             {r.runCell, true},
+		"run_notebook":         {r.runNotebook, true},
+		"get_execution_status": {r.executionStatus, true},
 	}
-	return s
-}
-
-func define(name, description string, scope oauth.Scope, input []string, output, extra properties,
-	invoke func(context.Context, oauth.Grant, map[string]string) (any, error)) entry {
-	in := fields(input...)
-	for _, field := range input {
-		if field == "source" {
-			in[field] = map[string]any{"type": "string", "maxLength": N.MaxSourceBytes}
-		} else {
-			in[field] = map[string]any{"type": "string", "minLength": 1, "maxLength": 128}
+	for i := range catalog.Tools {
+		tool := &catalog.Tools[i]
+		action, ok := actions[tool.Name]
+		if !ok {
+			return nil, fmt.Errorf("missing MCP implementation for %q", tool.Name)
 		}
-	}
-	for name, prop := range extra {
-		output[name] = prop
-	}
-	required := make([]string, 0, len(output))
-	for name := range output {
-		if name != "reason" {
-			required = append(required, name)
+		if err := json.Unmarshal(tool.Input, &tool.schema); err != nil {
+			return nil, fmt.Errorf("decode MCP input schema for %q: %w", tool.Name, err)
 		}
+		tool.invoke, tool.ownerOnly = action.invoke, action.ownerOnly
+		delete(actions, tool.Name)
 	}
-	sort.Strings(required)
-	return entry{Definition: mcp.Definition{Name: name, Description: description, InputSchema: schema(in, input),
-		OutputSchema: map[string]any{"type": "object", "oneOf": []any{schema(output, required), schema(fields("code", "message"), []string{"code", "message"})}}}, scope: scope, inputs: in, invoke: invoke}
+	if len(actions) != 0 {
+		return nil, errors.New("incomplete MCP catalog")
+	}
+	r.catalog = catalog.Tools
+	return r, nil
 }
 
 // List выдаёт схемы каждого инструмента.
 func (r *Registry) List() []mcp.Definition {
 	out := make([]mcp.Definition, 0, len(r.catalog))
 	for _, tool := range r.catalog {
-		out = append(out, tool.Definition)
+		out = append(out, mcp.Definition{Name: tool.Name, Description: tool.Description, InputSchema: tool.Input, OutputSchema: tool.Output})
 	}
 	return out
 }
@@ -133,54 +127,94 @@ func (r *Registry) List() []mcp.Definition {
 // Call проверяет доступ по текущим правам и формирует оба представления результата.
 func (r *Registry) Call(ctx context.Context, g oauth.Grant, name string, raw json.RawMessage) (mcp.Result, error) {
 	for _, tool := range r.catalog {
-		if tool.Name != name {
-			continue
+		if tool.Name == name {
+			return r.call(ctx, g.UserID, tool, raw)
 		}
-		if g.Scope&tool.scope == 0 {
-			return mcp.Result{}, denied()
-		}
-		_, owner, err := r.lookup(ctx, g.NotebookID, g.UserID)
-		if err != nil {
-			return mcp.Result{}, operationError(err)
-		}
-		if tool.scope != oauth.Read && !owner {
-			return mcp.Result{}, denied()
-		}
-		args, err := arguments(tool.inputs, raw)
-		if err != nil {
-			return mcp.Result{}, err
-		}
-		value, err := tool.invoke(ctx, g, args)
-		if err != nil {
-			return mcp.Result{}, operationError(err)
-		}
-		encoded, err := json.Marshal(value)
-		if err != nil {
-			return mcp.Result{}, err
-		}
-		return mcp.Result{StructuredContent: json.RawMessage(encoded), Content: []mcp.Text{{Type: "text", Text: string(encoded)}}}, nil
 	}
 	return mcp.Result{}, badArguments()
 }
 
-func arguments(p properties, raw json.RawMessage) (map[string]string, error) {
+func (r *Registry) call(ctx context.Context, userID int64, tool entry, raw json.RawMessage) (mcp.Result, error) {
+	args, err := arguments(tool.schema, raw)
+	if err != nil {
+		return mcp.Result{}, err
+	}
+	t := target{userID: userID}
+	if tool.Name != "list_notebooks" {
+		t.notebookID, err = strconv.ParseInt(args["notebook_id"], 10, 64)
+		if err != nil || t.notebookID <= 0 {
+			return mcp.Result{}, badArguments()
+		}
+		_, owner, lookupErr := r.notebooks.ReadableIdentity(ctx, t.notebookID, userID)
+		if lookupErr != nil {
+			return mcp.Result{}, operationError(lookupErr)
+		}
+		if tool.ownerOnly && !owner {
+			return mcp.Result{}, denied()
+		}
+	}
+	value, err := tool.invoke(ctx, t, args)
+	if err != nil {
+		return mcp.Result{}, operationError(err)
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return mcp.Result{}, err
+	}
+	return mcp.Result{StructuredContent: json.RawMessage(encoded), Content: []mcp.Text{{Type: "text", Text: string(encoded)}}}, nil
+}
+
+func arguments(schema inputSchema, raw json.RawMessage) (map[string]string, error) {
 	values := map[string]json.RawMessage{}
 	raw = bytes.TrimSpace(raw)
-	if len(raw) != 0 && (raw[0] != '{' || json.Unmarshal(raw, &values) != nil) || len(values) != len(p) {
+	if len(raw) != 0 && (raw[0] != '{' || json.Unmarshal(raw, &values) != nil) {
 		return nil, badArguments()
+	}
+	for _, key := range schema.Required {
+		if _, ok := values[key]; !ok {
+			return nil, badArguments()
+		}
 	}
 	out := make(map[string]string, len(values))
 	for key, value := range values {
-		var parsed string
-		if _, ok := p[key]; !ok || len(value) == 0 || value[0] != '"' || json.Unmarshal(value, &parsed) != nil {
+		property, ok := schema.Properties[key]
+		if !ok {
 			return nil, badArguments()
 		}
-		if key == "source" && len(parsed) > N.MaxSourceBytes || key != "source" && (parsed == "" || len(parsed) > 128) {
+		parsed, ok := property.parse(value)
+		if !ok {
 			return nil, badArguments()
 		}
 		out[key] = parsed
 	}
 	return out, nil
+}
+
+func (p inputProperty) parse(raw json.RawMessage) (string, bool) {
+	switch p.Type {
+	case "integer":
+		n, err := strconv.Atoi(string(raw))
+		return string(raw), err == nil && n >= p.Minimum && n <= p.Maximum
+	case "string":
+		var value string
+		if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &value) != nil {
+			return "", false
+		}
+		if len(value) < p.MinLength || p.MaxLength > 0 && len(value) > p.MaxLength {
+			return "", false
+		}
+		if p.Pattern != "" {
+			ok, err := regexp.MatchString(p.Pattern, value)
+			return value, err == nil && ok
+		}
+		if p.Format == "uuid" {
+			id, err := uuid.Parse(value)
+			return value, err == nil && id != uuid.Nil && len(value) == 36
+		}
+		return value, true
+	default:
+		return "", false
+	}
 }
 
 func badArguments() mcp.OperationError {
@@ -197,7 +231,7 @@ func operationError(err error) error {
 	switch {
 	case errors.Is(err, oauth.ErrNotFound), errors.Is(err, notebooks.ErrNotebookNotFound), errors.Is(err, notebooks.ErrCellNotFound), errors.Is(err, R.ErrNotFound):
 		return notFound()
-	case errors.Is(err, notebooks.ErrInvalidHash), errors.Is(err, notebooks.ErrTooLarge), errors.Is(err, R.ErrInvalid):
+	case errors.Is(err, notebooks.ErrInvalidList), errors.Is(err, notebooks.ErrInvalidHash), errors.Is(err, notebooks.ErrTooLarge), errors.Is(err, R.ErrInvalid):
 		return badArguments()
 	case errors.Is(err, notebooks.ErrNotebookConflict), errors.Is(err, R.ErrRevisionConflict):
 		return mcp.OperationError{Code: "revision_conflict", Message: "The notebook revision has changed"}

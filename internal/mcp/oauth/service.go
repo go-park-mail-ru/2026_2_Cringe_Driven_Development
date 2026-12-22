@@ -13,41 +13,31 @@ import (
 const (
 	consentTTL = 15 * time.Minute
 	codeTTL    = 2 * time.Minute
-	tokenTTL   = 30 * time.Minute
+	tokenTTL   = 30 * 24 * time.Hour
 )
 
-// Consent хранит запрос согласия до выбора блокнота.
+// Consent хранит запрос согласия до решения пользователя.
 type Consent struct {
-	ID                 string               `json:"id"`
-	Request            AuthorizationRequest `json:"-"`
-	UserID, NotebookID int64                `json:"-"`
-	ExpiresAt          time.Time            `json:"-"`
+	ID        string               `json:"id"`
+	Request   AuthorizationRequest `json:"-"`
+	UserID    int64                `json:"-"`
+	ExpiresAt time.Time            `json:"-"`
 }
 
-// ConsentView содержит поля, которые BFF показывает пользователю.
 type ConsentView struct {
-	ClientName   string `json:"client_name"`
-	NotebookID   int64  `json:"notebook_id"`
-	NotebookName string `json:"notebook_name"`
-	CanEdit      bool   `json:"can_edit"`
-	CanRun       bool   `json:"can_run"`
+	ClientName string    `json:"client_name"`
+	ExpiresAt  time.Time `json:"expires_at"`
 }
 
-// Decision передаёт выбранные пользователем разрешения.
-type Decision struct {
-	Approve bool `json:"approve"`
-	Edit    bool `json:"edit"`
-	Run     bool `json:"run"`
-}
-
-// Grant содержит разрешения одной выдачи без секретов.
 type Grant struct {
+	ID, UserID         int64
+	ClientID, Resource string
+	ExpiresAt          time.Time
+}
+
+type GrantView struct {
 	ID         int64     `json:"id"`
-	UserID     int64     `json:"-"`
-	NotebookID int64     `json:"notebook_id"`
-	ClientID   string    `json:"client_id"`
-	Resource   string    `json:"-"`
-	Scope      Scope     `json:"scope"`
+	ClientName string    `json:"client_name"`
 	ExpiresAt  time.Time `json:"expires_at"`
 }
 
@@ -69,31 +59,27 @@ type Token struct {
 type Store interface {
 	SaveConsent(context.Context, Consent) error
 	GetConsent(context.Context, string, time.Time) (Consent, error)
-	BindConsent(context.Context, string, int64, int64, time.Time) error
-	FinishConsent(context.Context, Consent, Scope, []byte, time.Time, time.Time) error
+	BindConsent(context.Context, string, int64, time.Time) error
+	FinishConsent(context.Context, Consent, []byte, time.Time, time.Time) error
 	Exchange(context.Context, []byte, []byte, time.Time, time.Time, func(AuthorizationRequest) bool) (Grant, error)
 	TokenGrant(context.Context, []byte, string, string, time.Time) (Grant, error)
-	ListGrants(context.Context, int64, time.Time) ([]Grant, error)
+	ListGrants(context.Context, int64, string, string, time.Time) ([]Grant, error)
 	Revoke(context.Context, int64, int64) error
 }
-
-// LookupNotebook возвращает название и признак владения доступным блокнотом.
-type LookupNotebook func(context.Context, int64, int64) (name string, owner bool, err error)
 
 // Service проверяет запросы, выдаёт коды, обменивает их и отзывает доступ.
 type Service struct {
 	config Config
 	store  Store
-	lookup LookupNotebook
 	now    func() time.Time
 }
 
-// NewService связывает профиль OAuth, хранилище и существующую проверку доступа.
-func NewService(config Config, store Store, lookup LookupNotebook, now func() time.Time) *Service {
+// NewService связывает профиль OAuth, хранилище.
+func NewService(config Config, store Store, now func() time.Time) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{config: config, store: store, lookup: lookup, now: now}
+	return &Service{config: config, store: store, now: now}
 }
 
 // Begin сохраняет проверенный запрос и выдаёт непрозрачный ID формы.
@@ -109,72 +95,62 @@ func (s *Service) Begin(ctx context.Context, values url.Values) (Consent, error)
 	return c, nil
 }
 
-// ConsentFor показывает блокнот и связывает форму с текущим пользователем.
-func (s *Service) ConsentFor(ctx context.Context, id string, userID, notebookID int64) (ConsentView, error) {
+// ConsentFor связывает запрос с вошедшим пользователем до показа формы.
+func (s *Service) ConsentFor(ctx context.Context, id string, userID int64) (ConsentView, error) {
 	now := s.now()
 	c, err := s.store.GetConsent(ctx, id, now)
 	if err != nil {
 		return ConsentView{}, err
 	}
-	if userID <= 0 || notebookID <= 0 || c.UserID != 0 && c.UserID != userID {
+	if !s.matchesProfile(c.Request) {
+		return ConsentView{}, ErrInvalidRequest
+	}
+	if userID <= 0 || c.UserID != 0 && c.UserID != userID {
 		return ConsentView{}, ErrAccessDenied
 	}
-	name, owner, err := s.lookup(ctx, notebookID, userID)
-	if err != nil {
+	if err := s.store.BindConsent(ctx, id, userID, now); err != nil {
 		return ConsentView{}, err
 	}
-	if err := s.store.BindConsent(ctx, id, userID, notebookID, now); err != nil {
-		return ConsentView{}, err
-	}
-	return ConsentView{s.config.ClientName, notebookID, name, owner && c.Request.Scope&Edit != 0, owner && c.Request.Scope&Run != 0}, nil
+	return ConsentView{ClientName: s.config.ClientName, ExpiresAt: c.ExpiresAt}, nil
 }
 
 // Decide завершает форму один раз и строит перенаправление на зарегистрированный callback.
-func (s *Service) Decide(ctx context.Context, id string, userID, notebookID int64, decision Decision) (string, error) {
+func (s *Service) Decide(ctx context.Context, id string, userID int64, approve bool) (string, error) {
 	now := s.now()
 	c, err := s.store.GetConsent(ctx, id, now)
 	if err != nil {
 		return "", err
 	}
-	if c.UserID != userID || c.NotebookID != notebookID || userID <= 0 || notebookID <= 0 {
+	if userID <= 0 || c.UserID != userID {
 		return "", ErrAccessDenied
 	}
-	var scope Scope
 	var raw string
-	if decision.Approve {
-		_, owner, lookupErr := s.lookup(ctx, notebookID, userID)
-		if lookupErr != nil {
-			return "", lookupErr
-		}
-		scope = Read
-		if decision.Edit {
-			scope |= Edit
-		}
-		if decision.Run {
-			scope |= Run
-		}
-		if scope&c.Request.Scope != scope || !owner && scope != Read {
-			return "", ErrAccessDenied
-		}
+	var hash []byte
+	if approve {
 		raw = newSecret()
+		hash = secretHash(raw)
 	}
 	target, err := url.Parse(c.Request.RedirectURI)
-	if err != nil || c.Request.RedirectURI != s.config.RedirectURI || c.Request.ClientID != s.config.ClientID || c.Request.Resource != s.config.Resource() {
+	if err != nil || !s.matchesProfile(c.Request) {
 		return "", ErrInvalidRequest
 	}
-	if err := s.store.FinishConsent(ctx, c, scope, secretHash(raw), now, now.Add(codeTTL)); err != nil {
+	if err := s.store.FinishConsent(ctx, c, hash, now, now.Add(codeTTL)); err != nil {
 		return "", err
 	}
 	values := target.Query()
 	values.Set("iss", s.config.Origin)
 	values.Set("state", c.Request.State)
-	if decision.Approve {
+	if approve {
 		values.Set("code", raw)
 	} else {
 		values.Set("error", "access_denied")
 	}
 	target.RawQuery = values.Encode()
 	return target.String(), nil
+}
+
+func (s *Service) matchesProfile(r AuthorizationRequest) bool {
+	return r.ClientID == s.config.ClientID && r.RedirectURI == s.config.RedirectURI && r.Resource == s.config.Resource()
 }
 
 // Exchange погашает код только после проверки всех связывающих параметров.
@@ -191,7 +167,7 @@ func (s *Service) Exchange(ctx context.Context, request TokenRequest) (Token, er
 	if err != nil {
 		return Token{}, err
 	}
-	return Token{AccessToken: raw, TokenType: "Bearer", ExpiresIn: int64(tokenTTL / time.Second), Scope: grant.Scope.String(), Grant: grant}, nil
+	return Token{AccessToken: raw, TokenType: "Bearer", ExpiresIn: int64(tokenTTL / time.Second), Scope: AccountScope, Grant: grant}, nil
 }
 
 // Authenticate проверяет срок, клиента, ресурс и наличие действующей выдачи.
@@ -203,8 +179,16 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (Grant, error) {
 }
 
 // ListGrants возвращает только активные выдачи пользователя.
-func (s *Service) ListGrants(ctx context.Context, userID int64) ([]Grant, error) {
-	return s.store.ListGrants(ctx, userID, s.now())
+func (s *Service) ListGrants(ctx context.Context, userID int64) ([]GrantView, error) {
+	grants, err := s.store.ListGrants(ctx, userID, s.config.ClientID, s.config.Resource(), s.now())
+	if err != nil {
+		return nil, err
+	}
+	views := make([]GrantView, 0, len(grants))
+	for _, grant := range grants {
+		views = append(views, GrantView{ID: grant.ID, ClientName: s.config.ClientName, ExpiresAt: grant.ExpiresAt})
+	}
+	return views, nil
 }
 
 // Revoke отзывает выдачу пользователя вместе с кодом и токеном.

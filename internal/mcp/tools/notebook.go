@@ -5,18 +5,49 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"strconv"
 	"unicode/utf8"
 
-	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp/oauth"
+	N "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
+	notebooks "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 )
+
+type notebookSummary struct {
+	ID   string             `json:"notebook_id"`
+	Name string             `json:"name"`
+	Role N.NotebookListRole `json:"role"`
+}
+
+func (r *Registry) listNotebooks(ctx context.Context, t target, args map[string]string) (any, error) {
+	input := notebooks.ListInput{Search: args["search"]}
+	if raw, ok := args["limit"]; ok {
+		limit, err := strconv.Atoi(raw)
+		if err != nil {
+			return nil, badArguments()
+		}
+		input.Limit = &limit
+	}
+	if cursor, ok := args["cursor"]; ok {
+		input.Cursor = &cursor
+	}
+	page, err := r.notebooks.List(ctx, t.userID, input)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]notebookSummary, 0, len(page.Items))
+	for _, item := range page.Items {
+		items = append(items, notebookSummary{ID: strconv.FormatInt(item.ID, 10), Name: item.Name, Role: item.Role})
+	}
+	return map[string]any{"items": items, "next_cursor": page.NextCursor}, nil
+}
 
 type cellSummary struct {
 	ID   string `json:"cell_id"`
 	Kind string `json:"type"`
 }
 
-func (r *Registry) readNotebook(ctx context.Context, g oauth.Grant, _ map[string]string) (any, error) {
-	book, err := r.notebooks.ReadableCellIndex(ctx, g.NotebookID, g.UserID)
+func (r *Registry) readNotebook(ctx context.Context, t target, _ map[string]string) (any, error) {
+	book, err := r.notebooks.ReadableCellIndex(ctx, t.notebookID, t.userID)
 	if err != nil {
 		return nil, err
 	}
@@ -27,8 +58,8 @@ func (r *Registry) readNotebook(ctx context.Context, g oauth.Grant, _ map[string
 	return map[string]any{"revision": book.Hash, "cells": cells}, nil
 }
 
-func (r *Registry) readCell(ctx context.Context, g oauth.Grant, args map[string]string) (any, error) {
-	change, position, err := r.notebooks.ReadableCell(ctx, g.NotebookID, g.UserID, args["cell_id"], outputLimit)
+func (r *Registry) readCell(ctx context.Context, t target, args map[string]string) (any, error) {
+	change, position, err := r.notebooks.ReadableCell(ctx, t.notebookID, t.userID, args["cell_id"], outputLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -53,8 +84,8 @@ func (r *Registry) readCell(ctx context.Context, g oauth.Grant, args map[string]
 		"source_truncated": len(source) != len(cell.Source), "output_truncated": cell.OutputTruncated || truncated}, nil
 }
 
-func (r *Registry) editCell(ctx context.Context, g oauth.Grant, args map[string]string) (any, error) {
-	change, err := r.notebooks.EditCell(ctx, g.NotebookID, g.UserID, args["expected_revision"], args["cell_id"], args["source"])
+func (r *Registry) editCell(ctx context.Context, t target, args map[string]string) (any, error) {
+	change, err := r.notebooks.EditCell(ctx, t.notebookID, t.userID, args["expected_revision"], args["cell_id"], args["source"])
 	if err != nil {
 		return nil, err
 	}

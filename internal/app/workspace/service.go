@@ -157,20 +157,17 @@ func Run(ctx context.Context, c Config, logger *slog.Logger) (err error) {
 	var oauthStore *mcppostgres.Store
 	if c.MCP.Origin != "" {
 		oauthStore = mcppostgres.New(pool)
-		lookupNotebook := func(ctx context.Context, notebookID, userID int64) (string, bool, error) {
-			name, owner, lookupErr := bookStore.ReadableIdentity(ctx, notebookID, userID)
-			if errors.Is(lookupErr, notebooks.ErrNotebookNotFound) {
-				lookupErr = oauth.ErrNotFound
-			}
-			return name, owner, lookupErr
-		}
-		oauthService := oauth.NewService(c.MCP, oauthStore, lookupNotebook, nil)
+		oauthService := oauth.NewService(c.MCP, oauthStore, nil)
 		mcpBooks := struct {
 			*notebookpostgres.NotebookRepository
 			*notebooks.NotebookUsecase
 		}{bookStore, books}
-		handlers.MCP = mcphttp.NewHandler(c.MCP, oauthService, mcptools.NewRegistry(mcpBooks, lookupNotebook, runtime), logger, c.Version)
-		handlers.MCPPrivate = mcphttp.NewConsentHandler(httptransport.BaseURL+"/mcp", oauthService, security.AuthenticateWorkspace(verify), logger)
+		registry, registryErr := mcptools.NewRegistry(mcpBooks, runtime)
+		if registryErr != nil {
+			return registryErr
+		}
+		handlers.MCP = mcphttp.NewHandler(c.MCP, oauthService, registry, logger, c.Version)
+		handlers.MCPPrivate = mcphttp.NewConsentHandler(httptransport.BaseURL+"/mcp", c.MCP.ClientID, oauthService, security.AuthenticateWorkspace(verify), logger)
 	}
 	api, err := httptransport.NewWorkspaceRouter(handlers, verify, c.BFFKey, httpObserver(registry), httpMetrics)
 	if err != nil {

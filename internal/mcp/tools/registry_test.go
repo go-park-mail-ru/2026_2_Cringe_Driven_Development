@@ -10,6 +10,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp"
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/mcp/oauth"
 	N "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
+	notebooks "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/usecase"
 	R "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
 	"github.com/google/uuid"
 )
@@ -17,6 +18,17 @@ import (
 type fixtureNotebook struct {
 	cell  N.Cell
 	edits int
+}
+
+func (n *fixtureNotebook) ReadableIdentity(_ context.Context, id, user int64) (string, bool, error) {
+	if user == 9 || id > 3 {
+		return "", false, oauth.ErrNotFound
+	}
+	return "fixture", user == 1, nil
+}
+
+func (n *fixtureNotebook) List(_ context.Context, _ int64, _ notebooks.ListInput) (notebooks.ListPage, error) {
+	return notebooks.ListPage{Items: []N.NotebookSummary{{ID: 2, Name: "fixture", Role: "viewer"}}}, nil
 }
 
 func (n *fixtureNotebook) ReadableCellIndex(context.Context, int64, int64) (N.Content, error) {
@@ -46,19 +58,17 @@ func (fixtureRuntime) GetSession(_ context.Context, _ int64, id uuid.UUID) (R.Se
 	return R.Session{ID: id, NotebookID: 3}, nil
 }
 
-// TestReadWithoutRuntimeAndScope проверяет сохранённый вывод и изоляцию выдачи.
-func TestReadWithoutRuntimeAndScope(t *testing.T) {
+// TestReadWithoutRuntimeAndCurrentPermissions проверяет сохранённый вывод и текущие права.
+func TestReadWithoutRuntimeAndCurrentPermissions(t *testing.T) {
 	count := int64(1)
 	n := &fixtureNotebook{cell: N.Cell{ID: "a", Kind: N.CellKindCode, Source: "print(42)", ExecutionCount: &count,
 		Outputs: json.RawMessage(`[{"output_type":"stream","name":"stdout","text":"42"}]`)}}
-	r := NewRegistry(n, func(_ context.Context, _, user int64) (string, bool, error) {
-		if user == 9 {
-			return "", false, oauth.ErrNotFound
-		}
-		return "fixture", user == 1, nil
-	}, fixtureRuntime{})
-	read := oauth.Grant{UserID: 2, NotebookID: 2, Scope: oauth.Read}
-	result, err := r.Call(t.Context(), read, "read_cell", json.RawMessage(`{"cell_id":"a"}`))
+	r, err := NewRegistry(n, fixtureRuntime{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := oauth.Grant{UserID: 2}
+	result, err := r.Call(t.Context(), read, "read_cell", json.RawMessage(`{"notebook_id":"2","cell_id":"a"}`))
 	if err != nil || len(result.Content) != 1 || !strings.Contains(result.Content[0].Text, `"text":"42"`) {
 		t.Fatalf("read fixture: %+v, %v", result, err)
 	}
@@ -66,11 +76,11 @@ func TestReadWithoutRuntimeAndScope(t *testing.T) {
 		g                oauth.Grant
 		tool, args, code string
 	}{
-		{read, "edit_cell", `{"cell_id":"a","expected_revision":"saved","source":"!"}`, "permission_denied"},
-		{oauth.Grant{UserID: 2, NotebookID: 2, Scope: oauth.Edit}, "edit_cell", `{"cell_id":"a","expected_revision":"saved","source":"!"}`, "permission_denied"},
-		{oauth.Grant{UserID: 1, NotebookID: 2, Scope: oauth.Read}, "start_runtime", `{"request_id":"r"}`, "permission_denied"},
-		{oauth.Grant{UserID: 9, NotebookID: 2, Scope: oauth.Read}, "read_cell", `{"cell_id":"a"}`, "not_found"},
-		{oauth.Grant{UserID: 1, NotebookID: 2, Scope: oauth.Run}, "run_cell", `{"session_id":"38340fb7-7e11-4cf5-b8e8-1de8f88976fa","execution_id":"r","cell_id":"a","source_hash":"hash"}`, "not_found"},
+		{read, "edit_cell", `{"notebook_id":"2","cell_id":"a","expected_revision":"saved","source":"!"}`, "permission_denied"},
+		{read, "edit_cell", `{"notebook_id":"3","cell_id":"a","expected_revision":"saved","source":"!"}`, "permission_denied"},
+		{read, "start_runtime", `{"notebook_id":"2","request_id":"r"}`, "permission_denied"},
+		{oauth.Grant{UserID: 9}, "read_cell", `{"notebook_id":"2","cell_id":"a"}`, "not_found"},
+		{oauth.Grant{UserID: 1}, "run_cell", `{"notebook_id":"2","session_id":"38340fb7-7e11-4cf5-b8e8-1de8f88976fa","execution_id":"r","cell_id":"a","source_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`, "not_found"},
 	} {
 		_, err := r.Call(t.Context(), tc.g, tc.tool, json.RawMessage(tc.args))
 		var failure mcp.OperationError
@@ -88,8 +98,11 @@ func TestNotebookContentLimits(t *testing.T) {
 	source := strings.Repeat("ё\x01", 30000)
 	n := &fixtureNotebook{cell: N.Cell{ID: "a", Kind: N.CellKindCode, Source: source,
 		Outputs: json.RawMessage(`[{"output_type":"stream","name":"stdout","text":"` + strings.Repeat("x", 300000) + `"}]`)}}
-	r := NewRegistry(n, func(context.Context, int64, int64) (string, bool, error) { return "fixture", true, nil }, nil)
-	result, err := r.Call(t.Context(), oauth.Grant{UserID: 1, NotebookID: 2, Scope: oauth.Read}, "read_cell", json.RawMessage(`{"cell_id":"a"}`))
+	r, err := NewRegistry(n, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := r.Call(t.Context(), oauth.Grant{UserID: 1}, "read_cell", json.RawMessage(`{"notebook_id":"2","cell_id":"a"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +122,7 @@ func TestNotebookContentLimits(t *testing.T) {
 	if err != nil || len(packed) >= mcp.ResponseLimit {
 		t.Fatalf("oversized result: %d bytes, %v", len(packed), err)
 	}
-	if len(r.List()) != 8 {
+	if len(r.List()) != 9 {
 		t.Fatal("incomplete tool catalog")
 	}
 }

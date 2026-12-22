@@ -15,23 +15,31 @@ import (
 )
 
 // NewConsentHandler обрабатывает запросы удостоверенного BFF к пользовательским выдачам.
-func NewConsentHandler(prefix string, service *oauth.Service, requirePrincipal func(http.Handler) http.Handler, logger *slog.Logger) http.Handler {
+func NewConsentHandler(prefix, clientID string, service *oauth.Service, requirePrincipal func(http.Handler) http.Handler, logger *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+prefix+"/consents", func(w http.ResponseWriter, r *http.Request) {
+		audit := startAudit(r.Context(), logger)
+		audit.operation = "oauth.begin"
+		audit.grant.ClientID = clientID
+		defer audit.finish()
 		var values url.Values
 		if !decodePrivate(w, r, &values) {
 			return
 		}
 		c, err := service.Begin(r.Context(), values)
-		consentResponse(w, c, err)
+		response := &statusRecorder{ResponseWriter: w}
+		consentResponse(response, c, err)
+		audit.result = strconv.Itoa(response.status)
 	})
 	register := func(pattern, operation string, run func(http.ResponseWriter, *http.Request, int64)) {
 		mux.Handle(pattern, requirePrincipal(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			audit := startAudit(r.Context(), logger)
 			audit.operation = operation
+			audit.grant.ClientID = clientID
 			defer audit.finish()
 			principal, ok := authn.FromContext(r.Context())
 			if !ok || principal.UserID <= 0 {
+				audit.result = "unauthorized"
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
@@ -42,24 +50,25 @@ func NewConsentHandler(prefix string, service *oauth.Service, requirePrincipal f
 		})))
 	}
 	register("POST "+prefix+"/consents/{id}/preview", "oauth.preview", func(w http.ResponseWriter, r *http.Request, userID int64) {
-		var form struct {
-			NotebookID int64 `json:"notebook_id"`
-		}
+		var form struct{}
 		if !decodePrivate(w, r, &form) {
 			return
 		}
-		view, err := service.ConsentFor(r.Context(), r.PathValue("id"), userID, form.NotebookID)
+		view, err := service.ConsentFor(r.Context(), r.PathValue("id"), userID)
 		consentResponse(w, view, err)
 	})
 	register("POST "+prefix+"/consents/{id}/decision", "oauth.decision", func(w http.ResponseWriter, r *http.Request, userID int64) {
 		var form struct {
-			NotebookID int64 `json:"notebook_id"`
-			oauth.Decision
+			Approve *bool `json:"approve"`
 		}
 		if !decodePrivate(w, r, &form) {
 			return
 		}
-		target, err := service.Decide(r.Context(), r.PathValue("id"), userID, form.NotebookID, form.Decision)
+		if form.Approve == nil {
+			consentResponse(w, nil, oauth.ErrInvalidRequest)
+			return
+		}
+		target, err := service.Decide(r.Context(), r.PathValue("id"), userID, *form.Approve)
 		consentResponse(w, map[string]string{"redirect_uri": target}, err)
 	})
 	register("GET "+prefix+"/grants", "oauth.grants", func(w http.ResponseWriter, r *http.Request, userID int64) {

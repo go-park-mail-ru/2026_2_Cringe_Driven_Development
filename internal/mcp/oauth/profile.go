@@ -21,28 +21,8 @@ var (
 	ErrNotFound       = errors.New("not found")
 )
 
-// Scope кодирует разрешения одной выдачи.
-type Scope uint8
-
-const (
-	Read Scope = 1 << iota
-	Edit
-	Run
-)
-
-// String возвращает имена разрешений в порядке объявления.
-func (s Scope) String() string {
-	var result []string
-	for _, item := range []struct {
-		bit  Scope
-		name string
-	}{{Read, "notebook:read"}, {Edit, "notebook:edit"}, {Run, "notebook:run"}} {
-		if s&item.bit != 0 {
-			result = append(result, item.name)
-		}
-	}
-	return strings.Join(result, " ")
-}
+// AccountScope authorizes access according to current Workspace roles.
+const AccountScope = "notebooks:access"
 
 // Config задаёт канонический HTTPS origin и единственного публичного клиента.
 type Config struct {
@@ -72,7 +52,6 @@ func (c Config) Resource() string { return c.Origin + "/mcp" }
 // AuthorizationRequest содержит параметры проверенного запроса согласия.
 type AuthorizationRequest struct {
 	ClientID, RedirectURI, State, Resource, Challenge string
-	Scope                                             Scope
 }
 
 // UniqueValues отклоняет повторяющиеся параметры.
@@ -97,23 +76,7 @@ func (c Config) ParseAuthorization(values url.Values) (AuthorizationRequest, err
 		values.Get("code_challenge_method") != "S256" || len(r.Challenge) != 43 || err != nil || len(challenge) != sha256.Size {
 		return AuthorizationRequest{}, ErrInvalidRequest
 	}
-	if !values.Has("scope") {
-		r.Scope = Read | Edit | Run
-		return r, nil
-	}
-	for name := range strings.FieldsSeq(values.Get("scope")) {
-		switch name {
-		case "notebook:read":
-			r.Scope |= Read
-		case "notebook:edit":
-			r.Scope |= Edit
-		case "notebook:run":
-			r.Scope |= Run
-		default:
-			return AuthorizationRequest{}, ErrInvalidScope
-		}
-	}
-	if r.Scope&Read == 0 {
+	if values.Has("scope") && values.Get("scope") != AccountScope {
 		return AuthorizationRequest{}, ErrInvalidScope
 	}
 	return r, nil

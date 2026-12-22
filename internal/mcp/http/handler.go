@@ -136,12 +136,10 @@ func (h *handler) challenge(w http.ResponseWriter, invalid bool) {
 	w.WriteHeader(http.StatusUnauthorized)
 }
 
-func scopes() []string { return strings.Fields((oauth.Read | oauth.Edit | oauth.Run).String()) }
-
 func (h *handler) protectedMetadata(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"resource": h.config.Resource(), "authorization_servers": []string{h.config.Origin},
-		"scopes_supported": scopes(), "bearer_methods_supported": []string{"header"},
+		"scopes_supported": []string{oauth.AccountScope}, "bearer_methods_supported": []string{"header"},
 	})
 }
 
@@ -150,7 +148,7 @@ func (h *handler) authorizationMetadata(w http.ResponseWriter, _ *http.Request) 
 		"issuer": h.config.Origin, "authorization_endpoint": h.config.Origin + "/oauth/authorize",
 		"token_endpoint": h.config.Origin + "/oauth/token", "response_types_supported": []string{"code"},
 		"grant_types_supported": []string{"authorization_code"}, "code_challenge_methods_supported": []string{"S256"},
-		"token_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": scopes(),
+		"token_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": []string{oauth.AccountScope},
 		"authorization_response_iss_parameter_supported": true,
 	})
 }

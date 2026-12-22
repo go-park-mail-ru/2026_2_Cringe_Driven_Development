@@ -53,61 +53,59 @@
         ],
         "responses": {
           "200": {
-            "description": "Операция выполнена",
+            "description": "Создан запрос согласия",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "id"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentReference"
+                },
+                "example": {
+                  "id": "consent-id-fixture"
                 }
               }
             }
           },
           "400": {
-            "description": "Некорректный запрос или scope",
+            "description": "Некорректные параметры OAuth или неподдерживаемый scope",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "examples": {
+                  "invalidRequest": {
+                    "value": {
+                      "error": "invalid_request"
                     }
                   },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "invalidScope": {
+                    "value": {
+                      "error": "invalid_scope"
+                    }
+                  }
                 }
               }
             }
           },
           "403": {
-            "description": "Отказ S2S или недоступное разрешение"
+            "description": "Отказ S2S или доступ к запросу согласия запрещён",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "description": "Ресурс не найден",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "not_found"
                 }
               }
             }
@@ -117,16 +115,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "server_error"
                 }
               }
             }
@@ -137,19 +129,38 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "array",
-                  "minItems": 1,
-                  "maxItems": 1,
-                  "items": {
-                    "type": "string"
-                  }
-                }
+                "$ref": "#/components/schemas/MCPConsentQuery"
+              },
+              "example": {
+                "response_type": [
+                  "code"
+                ],
+                "client_id": [
+                  "codex-cellestial"
+                ],
+                "redirect_uri": [
+                  "http://127.0.0.1:38766/callback"
+                ],
+                "state": [
+                  "request-state-fixture"
+                ],
+                "resource": [
+                  "https://cellestial.example/mcp"
+                ],
+                "scope": [
+                  "notebooks:access"
+                ],
+                "code_challenge": [
+                  "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+                ],
+                "code_challenge_method": [
+                  "S256"
+                ]
               }
             }
           }
-        }
+        },
+        "description": "Закрытая операция для BFF с mTLS и X-BFF-Key. Гостевой запрос разрешён. Workspace проверяет клиента, redirect URI, ресурс, state, scope и PKCE и возвращает ID запроса согласия со сроком 15 минут."
       }
     },
     "/mcp/consents/{id}/preview": {
@@ -185,38 +196,15 @@
         ],
         "responses": {
           "200": {
-            "description": "Операция выполнена",
+            "description": "Данные для плашки согласия",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "client_name": {
-                      "type": "string"
-                    },
-                    "notebook_id": {
-                      "type": "integer",
-                      "format": "int64",
-                      "minimum": 1
-                    },
-                    "notebook_name": {
-                      "type": "string"
-                    },
-                    "can_edit": {
-                      "type": "boolean"
-                    },
-                    "can_run": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "client_name",
-                    "notebook_id",
-                    "notebook_name",
-                    "can_edit",
-                    "can_run"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentPreview"
+                },
+                "example": {
+                  "client_name": "Codex",
+                  "expires_at": "2026-09-16T12:15:00Z"
                 }
               }
             }
@@ -226,38 +214,40 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "invalid_request"
                 }
               }
             }
           },
           "403": {
-            "description": "Отказ S2S или недоступное разрешение"
-          },
-          "404": {
-            "description": "Ресурс не найден",
+            "description": "Отказ S2S или доступ к запросу согласия запрещён",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MCPConsentError"
                     }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Запрос согласия отсутствует, истёк или уже завершён",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "not_found"
                 }
               }
             }
@@ -267,22 +257,43 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "server_error"
                 }
               }
             }
           },
           "401": {
-            "description": "Требуется действующий Identity access JWT"
+            "description": "Требуется действующий Identity access JWT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Проверка Identity временно недоступна",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Истёк срок проверки Identity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -291,21 +302,15 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {
-                  "notebook_id": {
-                    "type": "integer",
-                    "format": "int64",
-                    "minimum": 1
-                  }
-                },
-                "required": [
-                  "notebook_id"
-                ],
+                "properties": {},
+                "required": [],
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
-        }
+        },
+        "description": "При первом показе плашки Workspace связывает запрос согласия с текущим Identity principal. Повторный показ возможен для того же пользователя до истечения запроса. Для другого аккаунта возвращается 403."
       }
     },
     "/mcp/consents/{id}/decision": {
@@ -341,21 +346,23 @@
         ],
         "responses": {
           "200": {
-            "description": "Операция выполнена",
+            "description": "Проверенный адрес возврата в MCP-клиент",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "redirect_uri": {
-                      "type": "string",
-                      "format": "uri"
+                  "$ref": "#/components/schemas/MCPConsentCallback"
+                },
+                "examples": {
+                  "approved": {
+                    "value": {
+                      "redirect_uri": "http://127.0.0.1:38766/callback?code=authorization-code-fixture&state=request-state-fixture&iss=https%3A%2F%2Fcellestial.example"
                     }
                   },
-                  "required": [
-                    "redirect_uri"
-                  ],
-                  "additionalProperties": false
+                  "denied": {
+                    "value": {
+                      "redirect_uri": "http://127.0.0.1:38766/callback?error=access_denied&state=request-state-fixture&iss=https%3A%2F%2Fcellestial.example"
+                    }
+                  }
                 }
               }
             }
@@ -365,38 +372,40 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "invalid_request"
                 }
               }
             }
           },
           "403": {
-            "description": "Отказ S2S или недоступное разрешение"
-          },
-          "404": {
-            "description": "Ресурс не найден",
+            "description": "Отказ S2S или доступ к запросу согласия запрещён",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MCPConsentError"
                     }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Запрос согласия отсутствует, истёк или уже завершён",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "not_found"
                 }
               }
             }
@@ -406,22 +415,43 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "server_error"
                 }
               }
             }
           },
           "401": {
-            "description": "Требуется действующий Identity access JWT"
+            "description": "Требуется действующий Identity access JWT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Проверка Identity временно недоступна",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Истёк срок проверки Identity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -429,34 +459,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "notebook_id": {
-                    "type": "integer",
-                    "format": "int64",
-                    "minimum": 1
-                  },
-                  "approve": {
-                    "type": "boolean"
-                  },
-                  "edit": {
-                    "type": "boolean"
-                  },
-                  "run": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "notebook_id",
-                  "approve",
-                  "edit",
-                  "run"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/MCPConsentDecision"
+              },
+              "example": {
+                "approve": true
               }
             }
           }
-        }
+        },
+        "description": "Workspace сверяет текущий Identity principal с аккаунтом, которому показывали плашку, и атомарно погашает запрос. При approve=true создаёт выдачу аккаунта и код. При approve=false возвращает callback с access_denied. Оба callback содержат state исходного запроса и issuer."
       }
     },
     "/mcp/grants": {
@@ -484,52 +495,22 @@
         ],
         "responses": {
           "200": {
-            "description": "Операция выполнена",
+            "description": "Действующие подключения текущего аккаунта",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "integer",
-                        "format": "int64",
-                        "minimum": 1
-                      },
-                      "notebook_id": {
-                        "type": "integer",
-                        "format": "int64",
-                        "minimum": 1
-                      },
-                      "client_id": {
-                        "type": "string"
-                      },
-                      "scope": {
-                        "type": "integer",
-                        "enum": [
-                          1,
-                          3,
-                          5,
-                          7
-                        ],
-                        "description": "Битовая маска read (1), edit (2), run (4)."
-                      },
-                      "expires_at": {
-                        "type": "string",
-                        "format": "date-time"
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "notebook_id",
-                      "client_id",
-                      "scope",
-                      "expires_at"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/MCPAccessGrant"
                   }
-                }
+                },
+                "example": [
+                  {
+                    "id": 12,
+                    "client_name": "Codex",
+                    "expires_at": "2026-10-16T12:00:00Z"
+                  }
+                ]
               }
             }
           },
@@ -538,38 +519,33 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "invalid_request"
                 }
               }
             }
           },
           "403": {
-            "description": "Отказ S2S или недоступное разрешение"
+            "description": "Отказ S2S или доступ к запросу согласия запрещён",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "description": "Ресурс не найден",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "not_found"
                 }
               }
             }
@@ -579,24 +555,46 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "server_error"
                 }
               }
             }
           },
           "401": {
-            "description": "Требуется действующий Identity access JWT"
+            "description": "Требуется действующий Identity access JWT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Проверка Identity временно недоступна",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Истёк срок проверки Identity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Действующие подключения текущего аккаунта. expires_at показывает дату истечения выданного токена либо дату истечения ещё не обменянного кода."
       }
     },
     "/mcp/grants/{id}": {
@@ -641,38 +639,33 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "invalid_request"
                 }
               }
             }
           },
           "403": {
-            "description": "Отказ S2S или недоступное разрешение"
+            "description": "Отказ S2S или доступ к запросу согласия запрещён",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "description": "Ресурс не найден",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "not_found"
                 }
               }
             }
@@ -682,24 +675,46 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MCPConsentError"
+                },
+                "example": {
+                  "error": "server_error"
                 }
               }
             }
           },
           "401": {
-            "description": "Требуется действующий Identity access JWT"
+            "description": "Требуется действующий Identity access JWT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Проверка Identity временно недоступна",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Истёк срок проверки Identity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Отзывает конкретную выдачу текущего аккаунта вместе с её токеном и неиспользованным кодом. Чужая или отсутствующая выдача возвращает 404."
       }
     },
     "/users/me": {
@@ -11515,6 +11530,207 @@
         "required": [
           "code",
           "message"
+        ],
+        "additionalProperties": false
+      },
+      "MCPConsentQuery": {
+        "type": "object",
+        "properties": {
+          "response_type": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "client_id": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "redirect_uri": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "state": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "resource": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "scope": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "notebooks:access"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "code_challenge": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "code_challenge_method": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "S256"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          }
+        },
+        "required": [
+          "response_type",
+          "client_id",
+          "redirect_uri",
+          "state",
+          "resource",
+          "code_challenge",
+          "code_challenge_method"
+        ],
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "description": "Параметры запроса OAuth в представлении URL query. BFF сохраняет все значения для проверки повторов."
+      },
+      "MCPConsentReference": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "MCPConsentPreview": {
+        "type": "object",
+        "properties": {
+          "client_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "client_name",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "MCPConsentDecision": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approve"
+        ],
+        "additionalProperties": false
+      },
+      "MCPConsentCallback": {
+        "type": "object",
+        "properties": {
+          "redirect_uri": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "redirect_uri"
+        ],
+        "additionalProperties": false
+      },
+      "MCPAccessGrant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "client_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "client_name",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "MCPConsentError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "invalid_request",
+              "invalid_scope",
+              "access_denied",
+              "not_found",
+              "server_error"
+            ]
+          }
+        },
+        "required": [
+          "error"
         ],
         "additionalProperties": false
       }

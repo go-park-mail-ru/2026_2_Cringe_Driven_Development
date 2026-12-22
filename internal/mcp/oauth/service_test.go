@@ -15,14 +15,17 @@ func TestAuthorizationProfile(t *testing.T) {
 		"code_challenge_method": {"S256"}, "code_challenge": {strings.Repeat("A", 43)},
 	}
 	req, err := config.ParseAuthorization(params)
-	if err != nil || req.Scope != Read|Edit|Run {
+	if err != nil || req.ClientID != config.ClientID {
 		t.Fatalf("authorization = %#v, %v", req, err)
 	}
 	params.Set("scope", "notebook:run")
 	if _, err := config.ParseAuthorization(params); !errors.Is(err, ErrInvalidScope) {
 		t.Fatalf("unexpected scope error: %v", err)
 	}
-	params.Set("scope", "notebook:read")
+	params.Set("scope", AccountScope)
+	if _, err := config.ParseAuthorization(params); err != nil {
+		t.Fatalf("account scope rejected: %v", err)
+	}
 	params.Add("client_id", "codex")
 	if _, err := config.ParseAuthorization(params); !errors.Is(err, ErrInvalidRequest) {
 		t.Fatalf("duplicate client accepted: %v", err)

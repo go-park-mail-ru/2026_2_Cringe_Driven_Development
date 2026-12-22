@@ -18,7 +18,7 @@ func (testAuthorization) Authenticate(_ context.Context, token string) (oauth.Gr
 	if token != "test-mcp-token" {
 		return oauth.Grant{}, oauth.ErrInvalidToken
 	}
-	return oauth.Grant{ClientID: "test", UserID: 1, NotebookID: 2, Scope: oauth.Read}, nil
+	return oauth.Grant{ClientID: "test", UserID: 1}, nil
 }
 
 func (testAuthorization) Exchange(context.Context, oauth.TokenRequest) (oauth.Token, error) {
