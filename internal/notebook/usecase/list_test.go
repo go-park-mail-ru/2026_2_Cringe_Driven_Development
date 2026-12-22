@@ -37,17 +37,17 @@ func TestListPage(t *testing.T) {
 	repo := &listRepo{rows: usecase.ListRows{Items: []domain.NotebookSummary{{ID: 3, UpdatedAt: stamp, OwnerID: 7}, {ID: 2, UpdatedAt: stamp, OwnerID: 7}, {ID: 1, UpdatedAt: stamp, OwnerID: 7}}, MatchedCount: 8, TotalCount: 10}}
 	uc := usecase.NewNotebookUsecase(repo, activeSession{}, cursor.New([]byte("key")), usecase.WithUsers(&directoryFake{}))
 	limit := 2
-	page, err := uc.List(ctx, 7, usecase.ListInput{Search: " new ", Limit: &limit})
-	if err != nil || len(page.Items) != 2 || page.NextCursor == nil || page.MatchedCount != 8 || page.TotalCount != 10 || !page.Items[1].HasActiveSession || page.Items[0].OwnerLogin != "current_login" || repo.query.Search != "new" || repo.query.Limit != 2 {
+	page, err := uc.List(ctx, 7, usecase.ListInput{Search: " new ", Access: usecase.ListAccessOwned, Limit: &limit})
+	if err != nil || len(page.Items) != 2 || page.NextCursor == nil || page.MatchedCount != 8 || page.TotalCount != 10 || !page.Items[1].HasActiveSession || page.Items[0].OwnerLogin != "current_login" || repo.query.Search != "new" || repo.query.Access != usecase.ListAccessOwned || repo.query.Limit != 2 {
 		t.Fatalf("%+v %v %+v", page, err, repo.query)
 	}
 	limit = 1
-	_, err = uc.List(ctx, 7, usecase.ListInput{Search: "new", Limit: &limit, Cursor: page.NextCursor})
+	_, err = uc.List(ctx, 7, usecase.ListInput{Search: "new", Access: usecase.ListAccessOwned, Limit: &limit, Cursor: page.NextCursor})
 	if err != nil || repo.query.After.ID != 2 || !repo.query.After.UpdatedAt.Equal(stamp) {
 		t.Fatal(repo.query, err)
 	}
 	before := repo.calls
-	for _, in := range []usecase.ListInput{{Limit: new(int)}, {Limit: ptr(101)}, {Cursor: ptr("")}, {Cursor: ptr("bad")}, {Search: "NEW", Cursor: page.NextCursor}} {
+	for _, in := range []usecase.ListInput{{Limit: new(int)}, {Limit: ptr(101)}, {Cursor: ptr("")}, {Cursor: ptr("bad")}, {Search: "NEW", Access: usecase.ListAccessOwned, Cursor: page.NextCursor}, {Search: "new", Cursor: page.NextCursor}, {Search: "new", Access: usecase.ListAccessSharedWithMe, Cursor: page.NextCursor}, {Access: "public"}} {
 		if _, err = uc.List(ctx, 7, in); !errors.Is(err, usecase.ErrInvalidList) {
 			t.Fatal("accepted", in, err)
 		}

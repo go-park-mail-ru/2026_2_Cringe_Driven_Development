@@ -32,7 +32,7 @@ func TestCommentCursorRoundTrip(t *testing.T) {
 	if _, err = NewCommentCodec([]byte("other")).Decode(token, 7, "cell-1"); err == nil {
 		t.Fatal("accepted different key")
 	}
-	old, err := New([]byte("secret")).Encode(7, "", usecase.ListPosition{ID: 1, UpdatedAt: p.CreatedAt})
+	old, err := New([]byte("secret")).Encode(7, "", usecase.ListAccessAll, usecase.ListPosition{ID: 1, UpdatedAt: p.CreatedAt})
 	if err != nil {
 		t.Fatal(err)
 	}

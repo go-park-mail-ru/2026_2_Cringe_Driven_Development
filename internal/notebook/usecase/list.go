@@ -8,7 +8,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 )
 
-// List возвращает страницу доступных пользователю блокнотов с учётом поиска и курсора.
+// List возвращает страницу доступных пользователю блокнотов с учётом поиска, фильтра доступа и курсора.
 func (uc *NotebookUsecase) List(ctx context.Context, userID int64, input ListInput) (ListPage, error) {
 	limit := 24
 	if input.Limit != nil {
@@ -17,10 +17,15 @@ func (uc *NotebookUsecase) List(ctx context.Context, userID int64, input ListInp
 	if limit < 1 || limit > 100 {
 		return ListPage{}, ErrInvalidList
 	}
+	switch input.Access {
+	case ListAccessAll, ListAccessOwned, ListAccessSharedWithMe:
+	default:
+		return ListPage{}, ErrInvalidList
+	}
 	search := strings.TrimSpace(input.Search)
-	query := ListQuery{Search: search, Limit: limit}
+	query := ListQuery{Search: search, Access: input.Access, Limit: limit}
 	if input.Cursor != nil {
-		position, err := uc.cursor.Decode(*input.Cursor, userID, search)
+		position, err := uc.cursor.Decode(*input.Cursor, userID, search, input.Access)
 		if err != nil {
 			return ListPage{}, err
 		}
@@ -32,7 +37,7 @@ func (uc *NotebookUsecase) List(ctx context.Context, userID int64, input ListInp
 	}
 	if hasMore {
 		last := page.Items[len(page.Items)-1]
-		token, encodeErr := uc.cursor.Encode(userID, search, ListPosition{UpdatedAt: last.UpdatedAt, ID: last.ID})
+		token, encodeErr := uc.cursor.Encode(userID, search, input.Access, ListPosition{UpdatedAt: last.UpdatedAt, ID: last.ID})
 		if encodeErr != nil {
 			return ListPage{}, encodeErr
 		}
