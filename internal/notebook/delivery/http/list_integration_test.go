@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/adapters/cursor"
@@ -99,5 +101,126 @@ func TestListNotebooksPersonalAccess(t *testing.T) {
 	assertCard(list("?search=note", 2, 1), own, "reader", "owner")
 	if page := list("", 2, 2); len(page.Items) != 2 || page.Items[1].Id != own {
 		t.Fatal(page)
+	}
+}
+
+// TestListNotebooksAccessFilter проверяет фильтр доступа и признак общего блокнота через HTTP и PostgreSQL.
+func TestListNotebooksAccessFilter(t *testing.T) {
+	pool := pgtest.NewDatabase(t, "TEST_POSTGRES_DSN")
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.users(id,login,password_hash) OVERRIDING SYSTEM VALUE
+		VALUES (1,'reader','hash'),(2,'owner','hash')`); err != nil {
+		t.Fatal(err)
+	}
+	uc := usecase.NewNotebookUsecase(postgres.NewNotebookRepository(pool), usecase.NoActiveSessions{},
+		cursor.New([]byte("list-access-key")), usecase.WithUsers(pgtest.UsersFixture{DB: pool}))
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	create := func(userID int64, name string) int64 {
+		t.Helper()
+		notebook, err := uc.Create(ctx, userID, name)
+		check(err)
+		return notebook.ID
+	}
+	list := func(query string) api.NotebookListPage {
+		t.Helper()
+		rec := do(t, uc, http.MethodGet, "/notebooks"+query, "", true)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, response = %s", query, rec.Code, rec.Body)
+		}
+		var page api.NotebookListPage
+		check(json.Unmarshal(rec.Body.Bytes(), &page))
+		return page
+	}
+	owned, invited := make([]int64, 0, 3), make([]int64, 0, 3)
+	for _, name := range []string{"note a", "other", "note b"} {
+		owned = append(owned, create(1, name))
+		id := create(2, name)
+		check(uc.PatchSharing(ctx, id, 2, "reader", new(domain.RoleViewer)))
+		invited = append(invited, id)
+	}
+	// Чужой блокнот с одной лишь публичной ссылкой в список не входит.
+	_, err := uc.SetPublicLink(ctx, create(2, "note link"), 2, true)
+	check(err)
+	// Одинаковое время проверяет границу страниц по ID.
+	_, err = pool.Exec(ctx, `UPDATE workspace.notebooks SET updated_at='2026-12-22T00:00:00Z'`)
+	check(err)
+
+	for _, tc := range []struct {
+		query string
+		want  []int64
+	}{
+		{"?access=owned", []int64{owned[2], owned[1], owned[0]}},
+		{"?access=shared_with_me", []int64{invited[2], invited[1], invited[0]}},
+		{"?access=owned&search=note", []int64{owned[2], owned[0]}},
+		{"?access=shared_with_me&search=note", []int64{invited[2], invited[0]}},
+		{"?access=owned&search=missing", nil},
+	} {
+		var got []int64
+		next := ""
+		for range len(tc.want) + 1 {
+			page := list(tc.query + "&limit=1" + next)
+			if page.TotalCount != 6 || page.MatchedCount != int64(len(tc.want)) {
+				t.Fatalf("%s: counts %d/%d", tc.query, page.MatchedCount, page.TotalCount)
+			}
+			for _, item := range page.Items {
+				got = append(got, item.Id)
+			}
+			if page.NextCursor == nil {
+				break
+			}
+			next = "&cursor=" + url.QueryEscape(*page.NextCursor)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Fatalf("%s: ids = %v, want %v", tc.query, got, tc.want)
+		}
+	}
+
+	first := list("?access=owned&limit=1")
+	if first.NextCursor == nil {
+		t.Fatal("missing next cursor")
+	}
+	rec := do(t, uc, http.MethodGet, "/notebooks?access=shared_with_me&cursor="+url.QueryEscape(*first.NextCursor), "", true)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"validation_error"`) {
+		t.Fatalf("foreign cursor: %d %s", rec.Code, rec.Body)
+	}
+
+	for _, item := range list("?access=shared_with_me").Items {
+		if !item.IsShared {
+			t.Fatalf("invited notebook is not shared: %+v", item)
+		}
+	}
+	link := func(enabled bool) func() error {
+		return func() error {
+			_, err := uc.SetPublicLink(ctx, owned[0], 1, enabled)
+			return err
+		}
+	}
+	role := func(value *domain.ShareRole) func() error {
+		return func() error { return uc.PatchSharing(ctx, owned[0], 1, "owner", value) }
+	}
+	for _, step := range []struct {
+		name   string
+		change func() error
+		want   bool
+	}{
+		{"private", func() error { return nil }, false},
+		{"reader", role(new(domain.RoleViewer)), true},
+		{"reader and link", link(true), true},
+		{"link only", role(nil), true},
+		{"revoked", link(false), false},
+		{"link again", link(true), true},
+		{"link revoked", link(false), false},
+	} {
+		check(step.change())
+		for _, item := range list("?access=owned").Items {
+			if want := item.Id == owned[0] && step.want; item.IsShared != want {
+				t.Fatalf("%s: notebook %d is_shared = %t, want %t", step.name, item.Id, item.IsShared, want)
+			}
+		}
 	}
 }

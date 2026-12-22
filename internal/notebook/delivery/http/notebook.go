@@ -28,6 +28,9 @@ func (h *Handler) ListNotebooks(ctx context.Context, req api.ListNotebooksReques
 	if req.Params.Search != nil {
 		input.Search = *req.Params.Search
 	}
+	if req.Params.Access != nil {
+		input.Access = usecase.ListAccess(*req.Params.Access)
+	}
 	page, err := h.uc.List(ctx, userID(ctx), input)
 	if errors.Is(err, usecase.ErrInvalidList) {
 		return api.ListNotebooks400JSONResponse{Code: api.ErrorCodeValidationError, Message: usecase.ErrInvalidList.Error()}, nil
@@ -44,6 +47,7 @@ func (h *Handler) ListNotebooks(ctx context.Context, req api.ListNotebooksReques
 			Name:             n.Name,
 			OwnerLogin:       n.OwnerLogin,
 			Role:             api.NotebookSummaryRole(n.Role),
+			IsShared:         n.IsShared,
 			CellsCount:       n.CellsCount,
 			CommentsCount:    n.CommentsCount,
 			UpdatedAt:        n.UpdatedAt,
