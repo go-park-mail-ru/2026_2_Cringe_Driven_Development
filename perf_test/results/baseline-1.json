@@ -1,0 +1,16 @@
+{
+  "phase": "read",
+  "requests": 2000,
+  "owners": 100,
+  "workers": 16,
+  "wall_seconds": 2.047,
+  "status_counts": {
+    "200": 2000
+  },
+  "errors": 0,
+  "successful_rps": 977.055,
+  "p50_ms": 15.817,
+  "p95_ms": 21.873,
+  "p99_ms": 24.358,
+  "response_body_bytes": 193562600
+}

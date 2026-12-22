@@ -1,0 +1,6 @@
+ heap_bytes |            index_name             | index_bytes
+------------+-----------------------------------+-------------
+   14172160 | notebooks_pkey                    |     2260992
+   14172160 | notebooks_file_key_key            |     9846784
+   14172160 | notebooks_owner_id_updated_at_idx |     5242880
+(3 rows)

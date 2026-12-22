@@ -1,0 +1,17 @@
+Tue Dec 22 21:34:12 UTC 2026
+63e22a8e997fbcf65a8ec159bf0e8f47645a3be7
+Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz
+8
+MemTotal:        8052380 kB
+Python 3.15.3
+ server_version
+----------------
+ 18.7
+(1 row)
+
+CONTAINER                                  REPOSITORY            TAG                 PLATFORM            IMAGE ID            SIZE                CREATED
+cellestial-perf-157d7bd10a55-api-1         cellestial-perf-api   local               linux/amd64         51c8ce58ee32        37MB                4 minutes ago
+cellestial-perf-157d7bd10a55-db-1          postgres              18-alpine           linux/amd64         8b91ad9fee48        448MB               6 days ago
+cellestial-perf-157d7bd10a55-migrate-1     cellestial-perf-api   local               linux/amd64         51c8ce58ee32        37MB                4 minutes ago
+cellestial-perf-157d7bd10a55-provision-1   postgres              18-alpine           linux/amd64         8b91ad9fee48        448MB               6 days ago
+cellestial-perf-157d7bd10a55-s3-1          chrislusf/seaweedfs   4.48                linux/amd64         4e61d15fd359        724MB               2 months ago
