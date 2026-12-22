@@ -1,0 +1,14 @@
+SET
+PREPARE
+                                                           QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------------------
+ Index Only Scan using notebooks_covering_idx on notebooks  (cost=0.42..54.44 rows=1030 width=36) (actual rows=1000.00 loops=1)
+   Index Cond: (owner_id = '51'::bigint)
+   Heap Fetches: 0
+   Index Searches: 1
+   Buffers: shared hit=1 read=12
+ Planning:
+   Buffers: shared hit=26
+ Planning Time: 0.378 ms
+ Execution Time: 0.304 ms
+(9 rows)

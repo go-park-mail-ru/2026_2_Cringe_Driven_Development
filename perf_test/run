@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+umask 077
+# Do not let a shell configured for another API override the synthetic credentials.
+unset POSTGRES_USER POSTGRES_DB POSTGRES_PASSWORD POSTGRES_APP_PASSWORD JWT_SECRET
+unset AWS_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_ENDPOINT_URL_S3 S3_NOTEBOOKS_BUCKET
+export PERF_HTTP_PORT="${PERF_HTTP_PORT:-18084}"
+export PERF_OWNER_PASSWORD
+PERF_OWNER_PASSWORD="$(openssl rand -hex 16)"
+perf_requests="${PERF_CREATES:-100000}"
+perf_reads="${PERF_READS:-2000}"
+perf_owners="${PERF_OWNERS:-100}"
+perf_workers="${PERF_WORKERS:-16}"
+perf_repeats="${PERF_REPEATS:-3}"
+perf_python="${PERF_PYTHON:-python3}"
+perf_variant="${PERF_VARIANT:-covering}"
+for value in "$PERF_HTTP_PORT" "$perf_requests" "$perf_reads" "$perf_owners" "$perf_workers" "$perf_repeats"; do
+    [[ "$value" =~ ^[1-9][0-9]*$ ]] || { echo "Expected a positive integer: $value" >&2; exit 2; }
+done
+(( perf_owners <= perf_requests )) || { echo "PERF_OWNERS must not exceed PERF_CREATES" >&2; exit 2; }
+[[ "$perf_variant" == baseline || "$perf_variant" == covering ]] || { echo "Unknown PERF_VARIANT" >&2; exit 2; }
+command -v "$perf_python" >/dev/null
+
+mkdir -p perf_test/artifacts
+perf_dir="$(mktemp -d perf_test/artifacts/run-XXXXXXXX)"
+perf_env="$(mktemp)"
+perf_project="cellestial-perf-$(openssl rand -hex 6)"
+compose() {
+    docker compose -p "$perf_project" --env-file "$perf_env" \
+        -f docker-compose.yml -f docker-compose.override.yml -f perf_test/compose.yml "$@"
+}
+clean() {
+    local status=$?
+    if (( status != 0 )); then
+        compose logs --tail 100 api db s3 > "$perf_dir/failure.log" 2>&1 || true
+    fi
+    compose down -v > "$perf_dir/cleanup.log" 2>&1 || echo "Cleanup failed: $perf_project" >&2
+    rm -f "$perf_env"
+}
+trap clean EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+{
+    printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+    printf 'POSTGRES_APP_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+    printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)"
+    printf 'AWS_ACCESS_KEY_ID=%s\n' "$(openssl rand -hex 12)"
+    printf 'AWS_SECRET_ACCESS_KEY=%s\n' "$(openssl rand -hex 24)"
+} > "$perf_env"
+
+echo "Artifacts: $perf_dir"
+{
+    date -u
+    git rev-parse HEAD
+    uname -srmo
+    awk -F ': ' '/^model name/ {print $2; exit}' /proc/cpuinfo
+    nproc
+    grep MemTotal /proc/meminfo
+    "$perf_python" --version
+    docker compose version
+    docker info --format 'Docker {{.ServerVersion}}: {{.NCPU}} CPUs, {{.MemTotal}} bytes ({{.OperatingSystem}})'
+} > "$perf_dir/environment.txt"
+
+# api and migrate use the same image; build it once.
+compose build api
+compose up -d --wait --wait-timeout 180 --no-build
+curl -fsS --retry 10 --retry-connrefused "http://127.0.0.1:$PERF_HTTP_PORT/health" >/dev/null
+
+psql() {
+    compose exec -T --user postgres db psql -X -v ON_ERROR_STOP=1 -d app_db "$@"
+}
+load() {
+    "$perf_python" perf_test/load.py "$1" --requests "$2" --workers "$perf_workers" \
+        --owners "$perf_owners" --url "http://127.0.0.1:$PERF_HTTP_PORT"
+}
+sql_stats() {
+    psql -c "SELECT query, calls, round(mean_exec_time::numeric, 4) AS mean_ms,
+             rows, shared_blks_hit, shared_blks_read, wal_bytes
+             FROM pg_stat_statements WHERE userid = 'cellestial_app'::regrole
+             AND query ~* '(into|from) notebooks' ORDER BY total_exec_time DESC"
+}
+measure_reads() {
+    local phase="$1" iteration
+    psql < perf_test/profile.sql > "$perf_dir/$phase-plan.txt"
+    psql -c "SELECT pg_relation_size('notebooks') AS heap_bytes,
+             indexrelname AS index_name, pg_relation_size(indexrelid) AS index_bytes
+             FROM pg_stat_user_indexes WHERE relname = 'notebooks'" > "$perf_dir/$phase-indexes.txt"
+    for (( iteration=1; iteration<=perf_repeats; iteration++ )); do
+        psql -c 'SELECT pg_stat_statements_reset()' >/dev/null
+        load read "$perf_reads" | tee "$perf_dir/$phase-$iteration.json"
+        sql_stats > "$perf_dir/$phase-$iteration-sql.txt"
+    done
+}
+
+psql -c 'SHOW server_version' >> "$perf_dir/environment.txt"
+compose images >> "$perf_dir/environment.txt"
+psql -c 'CREATE EXTENSION pg_stat_statements' >/dev/null
+load create "$perf_requests" | tee "$perf_dir/create.json"
+sql_stats > "$perf_dir/create-sql.txt"
+perf_count="$(psql -Atc 'SELECT count(*) FROM notebooks')"
+printf 'notebooks=%s\n' "$perf_count" | tee "$perf_dir/count.txt"
+[[ "$perf_count" == "$perf_requests" ]]
+psql -c 'SELECT count(*) AS owners, min(n) AS min_per_owner, max(n) AS max_per_owner
+         FROM (SELECT count(*) AS n FROM notebooks GROUP BY owner_id) AS owner_counts' \
+    >> "$perf_dir/count.txt"
+
+# Equal maintenance before both read variants; outside measured intervals.
+psql -c 'VACUUM (ANALYZE) notebooks' >/dev/null
+measure_reads baseline
+if [[ "$perf_variant" == covering ]]; then
+    psql < perf_test/covering-index.sql >/dev/null
+    psql -c 'VACUUM (ANALYZE) notebooks' >/dev/null
+    measure_reads covering
+fi
+echo "Results: $perf_dir"

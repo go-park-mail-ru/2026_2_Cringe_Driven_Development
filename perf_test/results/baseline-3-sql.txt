@@ -1,0 +1,5 @@
+                            query                             | calls | mean_ms |  rows   | shared_blks_hit | shared_blks_read | wal_bytes
+--------------------------------------------------------------+-------+---------+---------+-----------------+------------------+-----------
+ SELECT id, name, cells_count, updated_at FROM notebooks     +|  2100 |  2.1826 | 2100000 |         1710345 |                0 |         0
+                 WHERE owner_id = $1 ORDER BY updated_at DESC |       |         |         |                 |                  |
+(1 row)

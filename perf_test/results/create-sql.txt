@@ -1,0 +1,5 @@
+                                         query                                         | calls  | mean_ms |  rows  | shared_blks_hit | shared_blks_read | wal_bytes
+---------------------------------------------------------------------------------------+--------+---------+--------+-----------------+------------------+-----------
+ INSERT INTO notebooks (owner_id, name, file_key, cells_count) VALUES ($1, $2, $3, $4)+| 100000 |  0.2214 | 100000 |         1345202 |                3 |  54679618
+                 RETURNING id, created_at, updated_at                                  |        |         |        |                 |                  |
+(1 row)

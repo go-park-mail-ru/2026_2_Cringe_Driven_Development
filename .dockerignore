@@ -11,3 +11,5 @@ coverage.out
 coverage-summary.txt
 
 db/hw3/artifacts/
+
+perf_test/
