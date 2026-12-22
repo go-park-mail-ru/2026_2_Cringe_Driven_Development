@@ -10,6 +10,7 @@ import (
 
 	notebook "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/notebook/domain"
 	D "github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/runtimesession/domain"
+	"github.com/go-park-mail-ru/2026_2_Cringe_Driven_Development/internal/storage/workspaceguard"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -51,11 +52,16 @@ func (s *Store) AdmitBatch(ctx context.Context, owner int64, sid uuid.UUID, r D.
 		return out, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err = s.checkAdmission(ctx, tx, owner, sid); err != nil {
+	if r.ExpectedRevision == "" {
+		if err = s.checkAdmission(ctx, tx, owner, sid); err != nil {
+			return out, err
+		}
+	} else if _, err = workspaceguard.Actor(ctx, tx, owner); err != nil {
 		return out, err
 	}
 	var nb int64
-	err = tx.QueryRow(ctx, "SELECT n.id FROM workspace.notebooks n JOIN workspace.runtime_sessions s ON s.notebook_id=n.id WHERE s.id=$1 AND s.owner_id=$2 AND n.owner_id=$2 FOR UPDATE OF n", sid, owner).Scan(&nb)
+	var revision string
+	err = tx.QueryRow(ctx, "SELECT n.id,n.revision FROM workspace.notebooks n JOIN workspace.runtime_sessions s ON s.notebook_id=n.id WHERE s.id=$1 AND s.owner_id=$2 AND n.owner_id=$2 FOR UPDATE OF n", sid, owner).Scan(&nb, &revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, D.ErrNotFound
 	}
@@ -75,7 +81,7 @@ func (s *Store) AdmitBatch(ctx context.Context, owner int64, sid uuid.UUID, r D.
 		}
 		priorJSON, _ := json.Marshal(prior)
 		if string(priorJSON) != string(payload) {
-			return out, D.ErrConflict
+			return out, D.ErrIdempotencyConflict
 		}
 		if err = json.Unmarshal(priorResult, &out); err != nil {
 			return out, err
@@ -85,12 +91,32 @@ func (s *Store) AdmitBatch(ctx context.Context, owner int64, sid uuid.UUID, r D.
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return out, err
 	}
+	if r.ExpectedRevision != "" {
+		if r.NewRunError != nil {
+			return out, r.NewRunError
+		}
+		if r.ExpectedRevision != revision {
+			return out, D.ErrRevisionConflict
+		}
+		r.Cells, err = notebookBatchCells(ctx, tx, nb)
+		if err != nil {
+			return out, err
+		}
+		if len(r.Cells) == 0 {
+			return out, D.ErrNoCodeCells
+		}
+	}
 	v, err := readSession(tx.QueryRow(ctx, "SELECT data FROM workspace.runtime_sessions WHERE id=$1 FOR UPDATE", sid))
 	if err != nil {
 		return out, err
 	}
 	if v.State != D.Ready || v.StopOperation != "" {
-		return out, D.ErrConflict
+		return out, D.ErrRuntimeNotReady
+	}
+	if r.ExpectedRevision != "" {
+		if err = checkExecutionQuota(ctx, tx, v); err != nil {
+			return out, err
+		}
 	}
 	var count int
 	err = tx.QueryRow(ctx, `SELECT count(*) FROM workspace.runtime_executions WHERE session_id=$1 AND data->'Public'->>'state' NOT IN ('SUCCEEDED','FAILED','INTERRUPTED','TIMED_OUT','CANCELLED','UNKNOWN','REJECTED')`, sid).Scan(&count)
@@ -116,7 +142,7 @@ func (s *Store) AdmitBatch(ctx context.Context, owner int64, sid uuid.UUID, r D.
 		}
 		hash := sha256.Sum256([]byte(code))
 		if hex.EncodeToString(hash[:]) != c.SourceHash {
-			return out, D.ErrConflict
+			return out, D.ErrSourceConflict
 		}
 		id := uuid.NewString()
 		var attempt int64
@@ -155,4 +181,24 @@ func (s *Store) AdmitBatch(ctx context.Context, owner int64, sid uuid.UUID, r D.
 		return out, err
 	}
 	return out, tx.Commit(ctx)
+}
+
+// notebookBatchCells читает все code-ячейки под блокировкой строки блокнота.
+func notebookBatchCells(ctx context.Context, tx pgx.Tx, notebookID int64) ([]D.BatchCell, error) {
+	rows, err := tx.Query(ctx, `SELECT cell_id,source FROM workspace.notebook_cells
+WHERE notebook_id=$1 AND kind='code' ORDER BY position`, notebookID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var cells []D.BatchCell
+	for rows.Next() {
+		var id, source string
+		if err := rows.Scan(&id, &source); err != nil {
+			return nil, err
+		}
+		hash := sha256.Sum256([]byte(source))
+		cells = append(cells, D.BatchCell{CellID: id, SourceHash: hex.EncodeToString(hash[:])})
+	}
+	return cells, rows.Err()
 }

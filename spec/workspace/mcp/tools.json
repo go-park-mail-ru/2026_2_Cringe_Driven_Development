@@ -1,0 +1,875 @@
+{
+  "tools": [
+    {
+      "name": "list_notebooks",
+      "description": "List accessible notebooks with their roles and page cursor.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 24
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "notebook_id": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,18}$",
+                      "description": "Положительный десятичный идентификатор в диапазоне int64: 1..9223372036854775807."
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "owner",
+                        "viewer",
+                        "commenter"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "notebook_id",
+                    "name",
+                    "role"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 100
+              },
+              "next_cursor": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              }
+            },
+            "required": [
+              "items",
+              "next_cursor"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "permission_denied",
+                  "invalid_arguments",
+                  "revision_conflict",
+                  "source_conflict",
+                  "runtime_not_ready",
+                  "quota_exhausted",
+                  "queue_full",
+                  "idempotency_conflict",
+                  "no_code_cells",
+                  "run_all_disabled",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "read_notebook",
+      "description": "Read the saved notebook revision and ordered cells.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "notebook_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Положительный десятичный идентификатор в диапазоне int64: 1..9223372036854775807."
+          }
+        },
+        "required": [
+          "notebook_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string"
+              },
+              "cells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "cell_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "code",
+                        "markdown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "cell_id",
+                    "type"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "revision",
+              "cells"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "permission_denied",
+                  "invalid_arguments",
+                  "revision_conflict",
+                  "source_conflict",
+                  "runtime_not_ready",
+                  "quota_exhausted",
+                  "queue_full",
+                  "idempotency_conflict",
+                  "no_code_cells",
+                  "run_all_disabled",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "read_cell",
+      "description": "Read a saved cell and its last saved output.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "notebook_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Положительный десятичный идентификатор в диапазоне int64: 1..9223372036854775807."
+          },
+          "cell_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "notebook_id",
+          "cell_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string"
+              },
+              "position": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cell_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "code",
+                  "markdown"
+                ]
+              },
+              "source": {
+                "type": "string"
+              },
+              "source_hash": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "execution_count": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "source_truncated": {
+                "type": "boolean"
+              },
+              "output_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "revision",
+              "position",
+              "cell_id",
+              "type",
+              "source",
+              "source_hash",
+              "outputs",
+              "execution_count",
+              "source_truncated",
+              "output_truncated"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "permission_denied",
+                  "invalid_arguments",
+                  "revision_conflict",
+                  "source_conflict",
+                  "runtime_not_ready",
+                  "quota_exhausted",
+                  "queue_full",
+                  "idempotency_conflict",
+                  "no_code_cells",
+                  "run_all_disabled",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit_cell",
+      "description": "Replace a saved cell source if the notebook revision matches. Requires ownership.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "notebook_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Положительный десятичный идентификатор в диапазоне int64: 1..9223372036854775807."
+          },
+          "cell_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expected_revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 1048576,
+            "description": "На сервере проверяется предел 1 МиБ в байтах UTF-8."
+          }
+        },
+        "required": [
+          "notebook_id",
+          "cell_id",
+          "expected_revision",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string"
+              },
+              "source_hash": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "required": [
+              "revision",
+              "source_hash"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "permission_denied",
+                  "invalid_arguments",
+                  "revision_conflict",
+                  "source_conflict",
+                  "runtime_not_ready",
+                  "quota_exhausted",
+                  "queue_full",
+                  "idempotency_conflict",
+                  "no_code_cells",
+                  "run_all_disabled",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "start_runtime",
+      "description": "Start the Python runtime for the selected notebook. Requires ownership.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "notebook_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Положительный десятичный идентификатор в диапазоне int64: 1..9223372036854775807."
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "notebook_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "session_id",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "permission_denied",
+                  "invalid_arguments",
+                  "revision_conflict",
+                  "source_conflict",
+                  "runtime_not_ready",
+                  "quota_exhausted",
+                  "queue_full",
+                  "idempotency_conflict",
+                  "no_code_cells",
+                  "run_all_disabled",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "get_runtime_status",
+      "description": "Read the status of the runtime for the selected notebook. Requires ownership.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "notebook_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Положительный десятичный идентификатор в диапазоне int64: 1..9223372036854775807."
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "notebook_id",
+          "session_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "session_id",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "permission_denied",
+                  "invalid_arguments",
+                  "revision_conflict",
+                  "source_conflict",
+                  "runtime_not_ready",
+                  "quota_exhausted",
+                  "queue_full",
+                  "idempotency_conflict",
+                  "no_code_cells",
+                  "run_all_disabled",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "run_cell",
+      "description": "Queue a saved code cell if the source hash matches. Requires ownership.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "notebook_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Положительный десятичный идентификатор в диапазоне int64: 1..9223372036854775807."
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "execution_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "cell_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "source_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "notebook_id",
+          "session_id",
+          "execution_id",
+          "cell_id",
+          "source_hash"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "execution_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": [
+              "session_id",
+              "execution_id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "permission_denied",
+                  "invalid_arguments",
+                  "revision_conflict",
+                  "source_conflict",
+                  "runtime_not_ready",
+                  "quota_exhausted",
+                  "queue_full",
+                  "idempotency_conflict",
+                  "no_code_cells",
+                  "run_all_disabled",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "run_notebook",
+      "description": "Queue all saved code cells at a fixed notebook revision. Requires ownership.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "notebook_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Положительный десятичный идентификатор в диапазоне int64: 1..9223372036854775807."
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expected_revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "notebook_id",
+          "session_id",
+          "request_id",
+          "expected_revision"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "request_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "execution_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            },
+            "required": [
+              "session_id",
+              "request_id",
+              "execution_ids"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "permission_denied",
+                  "invalid_arguments",
+                  "revision_conflict",
+                  "source_conflict",
+                  "runtime_not_ready",
+                  "quota_exhausted",
+                  "queue_full",
+                  "idempotency_conflict",
+                  "no_code_cells",
+                  "run_all_disabled",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "get_execution_status",
+      "description": "Read the status and output of a specific execution. Requires ownership.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "notebook_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Положительный десятичный идентификатор в диапазоне int64: 1..9223372036854775807."
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "execution_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "notebook_id",
+          "session_id",
+          "execution_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "execution_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "status": {
+                "type": "string"
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "execution_count": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "output_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "session_id",
+              "execution_id",
+              "status",
+              "outputs",
+              "execution_count",
+              "output_truncated"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found",
+                  "permission_denied",
+                  "invalid_arguments",
+                  "revision_conflict",
+                  "source_conflict",
+                  "runtime_not_ready",
+                  "quota_exhausted",
+                  "queue_full",
+                  "idempotency_conflict",
+                  "no_code_cells",
+                  "run_all_disabled",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  ]
+}

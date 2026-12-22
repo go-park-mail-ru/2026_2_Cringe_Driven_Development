@@ -32,6 +32,16 @@ func (r *NotebookRepository) CheckRead(ctx context.Context, id, userID int64) er
 	return checkRead(ctx, r.db, id, userID)
 }
 
+// ReadableIdentity возвращает имя и признак владения доступным блокнотом без его ячеек.
+func (r *NotebookRepository) ReadableIdentity(ctx context.Context, id, userID int64) (name string, owner bool, err error) {
+	err = r.db.QueryRow(ctx, `SELECT name,owner_id=$2 FROM workspace.notebooks WHERE id=$1 AND `+readableCondition+
+		` AND NOT EXISTS (SELECT 1 FROM workspace.user_guards WHERE user_id=$2 AND deleting)`, id, userID).Scan(&name, &owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = usecase.ErrNotebookNotFound
+	}
+	return name, owner, err
+}
+
 // GetReadable читает доступный пользователю снимок, при необходимости со счётчиками комментариев.
 func (r *NotebookRepository) GetReadable(ctx context.Context, id, userID int64, includeCommentCounts bool) (domain.Notebook, error) {
 	return r.readNotebookSnapshot(ctx, userID, includeCommentCounts, selectReadableNotebook, id, userID)

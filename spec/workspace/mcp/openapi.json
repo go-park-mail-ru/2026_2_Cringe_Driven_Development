@@ -1,0 +1,762 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cellestial MCP",
+    "version": "2025-11-25",
+    "description": "Целевой публичный контракт профиля MCP с доступом ко всем блокнотам аккаунта."
+  },
+  "servers": [
+    {
+      "url": "https://cellestial.example",
+      "description": "Пример публичного origin установки Cellestial"
+    }
+  ],
+  "security": [],
+  "paths": {
+    "/mcp": {
+      "post": {
+        "summary": "Вызвать метод MCP",
+        "operationId": "postMCP",
+        "security": [
+          {
+            "mcpBearer": []
+          }
+        ],
+        "description": "MCP 2025-11-25 поверх Streamable HTTP. Поддерживаются initialize, notifications/initialized, ping, tools/list и tools/call. Размер тела ограничен 8 МиБ, размер ответа 2 МиБ. Сервер не назначает MCP session ID. Ошибка инструмента возвращается результатом tools/call с isError=true и структурой code/message. Схемы инструментов опубликованы рядом в tools.json. При GET с действующим токеном сервер отвечает 405, включает Allow: POST и не открывает SSE.",
+        "parameters": [
+          {
+            "name": "MCP-Protocol-Version",
+            "in": "header",
+            "required": false,
+            "description": "После initialize клиент передаёт согласованную ревизию. Явная неподдерживаемая ревизия даёт 400.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2025-11-25"
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "description": "Если указан, должен совпадать с настроенным HTTPS origin Cellestial.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JSONRPCRequest"
+              },
+              "example": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                  "name": "list_notebooks",
+                  "arguments": {
+                    "search": "Анализ"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC результат или ошибка протокола",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JSONRPCResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Уведомление принято. Тело отсутствует."
+          },
+          "400": {
+            "description": "Неподдерживаемый заголовок версии или ошибка чтения тела"
+          },
+          "401": {
+            "$ref": "#/components/responses/MCPUnauthorized"
+          },
+          "403": {
+            "description": "Не разрешён Origin"
+          },
+          "413": {
+            "description": "Тело превышает 8 МиБ"
+          },
+          "415": {
+            "description": "Нужен Content-Type application/json"
+          },
+          "503": {
+            "description": "Проверка доступа временно недоступна"
+          }
+        }
+      }
+    },
+    "/oauth/authorize": {
+      "get": {
+        "summary": "Открыть согласие в браузере Cellestial",
+        "operationId": "authorizeMCP",
+        "security": [],
+        "description": "BFF использует текущую браузерную сессию Cellestial или направляет пользователя на обычный вход. После входа пользователь видит одну плашку. Маршрут отправки формы определяется BFF. Workspace проверяет точный redirect URI, а результат согласия возвращается браузером клиенту.",
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": true,
+            "description": "Тип OAuth-ответа",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": true,
+            "description": "Зарегистрированный публичный клиент",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": true,
+            "description": "Точный зарегистрированный callback клиента",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "example": "http://127.0.0.1:38766/callback"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "description": "Состояние клиента, возвращаемое без изменения",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": true,
+            "description": "Канонический HTTPS адрес MCP",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "example": "https://cellestial.example/mcp"
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "Согласие на операции в пределах текущих прав аккаунта",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "notebooks:access"
+              ],
+              "default": "notebooks:access"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": true,
+            "description": "Base64url-представление SHA-256 от verifier",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": true,
+            "description": "Метод PKCE",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "S256"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Страница подтверждения доступа",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Переход к существующему входу или к восстановлению состояния согласия",
+            "headers": {
+              "Location": {
+                "description": "Адрес следующего шага",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Неверные параметры авторизации или неподдерживаемый scope. Недействительные client_id и redirect_uri не вызывают переход на внешний адрес."
+          },
+          "403": {
+            "description": "Запрос согласия недоступен текущему пользователю"
+          }
+        }
+      }
+    },
+    "/oauth/token": {
+      "post": {
+        "summary": "Обменять одноразовый код на MCP-токен",
+        "operationId": "exchangeMCPCode",
+        "security": [],
+        "description": "Публичный клиент передаёт client_id в теле. Сервер проверяет код, клиент, redirect URI, PKCE и ресурс и атомарно погашает код. При наличии resource должен совпасть с исходным запросом.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/MCPTokenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Токен аккаунта на 30 суток",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPToken"
+                },
+                "example": {
+                  "access_token": "fixture_token",
+                  "token_type": "Bearer",
+                  "expires_in": 2592000,
+                  "scope": "notebooks:access"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Токен и ошибки обмена не кешируются",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Запрос обмена отклонён",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPTokenError"
+                },
+                "example": {
+                  "error": "invalid_grant"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Токен и ошибки обмена не кешируются",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутренняя ошибка при обмене",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPTokenError"
+                },
+                "example": {
+                  "error": "server_error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Токен и ошибки обмена не кешируются",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "summary": "Прочитать метаданные ресурса MCP",
+        "operationId": "getMCPResourceMetadata",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Метаданные защищённого ресурса",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPResourceMetadata"
+                },
+                "example": {
+                  "resource": "https://cellestial.example/mcp",
+                  "authorization_servers": [
+                    "https://cellestial.example"
+                  ],
+                  "scopes_supported": [
+                    "notebooks:access"
+                  ],
+                  "bearer_methods_supported": [
+                    "header"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Публичный маршрут метаданных недоступен, если MCP отключён в установке."
+          }
+        }
+      }
+    },
+    "/.well-known/oauth-authorization-server": {
+      "get": {
+        "summary": "Прочитать метаданные сервера OAuth",
+        "operationId": "getMCPAuthorizationMetadata",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OAuth metadata для публичного клиента",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPAuthorizationMetadata"
+                },
+                "example": {
+                  "issuer": "https://cellestial.example",
+                  "authorization_endpoint": "https://cellestial.example/oauth/authorize",
+                  "token_endpoint": "https://cellestial.example/oauth/token",
+                  "response_types_supported": [
+                    "code"
+                  ],
+                  "grant_types_supported": [
+                    "authorization_code"
+                  ],
+                  "code_challenge_methods_supported": [
+                    "S256"
+                  ],
+                  "token_endpoint_auth_methods_supported": [
+                    "none"
+                  ],
+                  "scopes_supported": [
+                    "notebooks:access"
+                  ],
+                  "authorization_response_iss_parameter_supported": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Публичный маршрут метаданных недоступен, если MCP отключён в установке."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "mcpBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Выданный Workspace непрозрачный MCP-токен аккаунта."
+      }
+    },
+    "responses": {
+      "MCPUnauthorized": {
+        "description": "Токен отсутствует, недействителен, истёк или отозван",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Ссылка на metadata ресурса. Для истёкшего, недействительного или отозванного токена добавляется invalid_token.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer resource_metadata=\"https://cellestial.example/.well-known/oauth-protected-resource/mcp\", error=\"invalid_token\""
+          }
+        }
+      }
+    },
+    "schemas": {
+      "JSONRPCRequest": {
+        "type": "object",
+        "properties": {
+          "jsonrpc": {
+            "type": "string",
+            "enum": [
+              "2.0"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "minLength": 1
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "jsonrpc",
+          "method"
+        ],
+        "additionalProperties": false,
+        "description": "Один JSON-RPC объект. Отсутствие id означает уведомление. Для id допустимо до 1024 байт после сериализации."
+      },
+      "JSONRPCResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "jsonrpc": {
+                "type": "string",
+                "enum": [
+                  "2.0"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "result": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "jsonrpc",
+              "id",
+              "result"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "jsonrpc": {
+                "type": "string",
+                "enum": [
+                  "2.0"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "jsonrpc",
+              "id",
+              "error"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "MCPTokenRequest": {
+        "type": "object",
+        "properties": {
+          "grant_type": {
+            "type": "string",
+            "enum": [
+              "authorization_code"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "redirect_uri": {
+            "type": "string",
+            "format": "uri"
+          },
+          "code_verifier": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._~-]{43,128}$"
+          },
+          "resource": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "grant_type",
+          "code",
+          "client_id",
+          "redirect_uri",
+          "code_verifier"
+        ],
+        "additionalProperties": false
+      },
+      "MCPToken": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "minLength": 1
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "enum": [
+              2592000
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "notebooks:access"
+            ]
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "scope"
+        ],
+        "additionalProperties": false
+      },
+      "MCPTokenError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "invalid_request",
+              "invalid_grant",
+              "unsupported_grant_type",
+              "server_error"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "MCPResourceMetadata": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string",
+            "format": "uri"
+          },
+          "authorization_servers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "notebooks:access"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "bearer_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "header"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          }
+        },
+        "required": [
+          "resource",
+          "authorization_servers",
+          "scopes_supported",
+          "bearer_methods_supported"
+        ],
+        "additionalProperties": false
+      },
+      "MCPAuthorizationMetadata": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "format": "uri"
+          },
+          "authorization_endpoint": {
+            "type": "string",
+            "format": "uri"
+          },
+          "token_endpoint": {
+            "type": "string",
+            "format": "uri"
+          },
+          "response_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "grant_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "authorization_code"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "code_challenge_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "S256"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "token_endpoint_auth_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "none"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "notebooks:access"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "authorization_response_iss_parameter_supported": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "issuer",
+          "authorization_endpoint",
+          "token_endpoint",
+          "response_types_supported",
+          "grant_types_supported",
+          "code_challenge_methods_supported",
+          "token_endpoint_auth_methods_supported",
+          "scopes_supported",
+          "authorization_response_iss_parameter_supported"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

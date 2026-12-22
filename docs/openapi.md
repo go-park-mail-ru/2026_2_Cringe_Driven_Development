@@ -15,6 +15,16 @@
 во frontend. Копии обновляют через эту команду.
 [Скрипт frontend](https://github.com/Cringe-Driven-Development-Team/frontend/blob/main/scripts/openapi/backend.ts)
 
+## Контракты внешнего MCP (#210)
+
+- [Workspace OpenAPI](../spec/workspace/openapi.json) описывает закрытые операции BFF для одной плашки согласия, списка и отзыва выдач. Пути начинаются с `/api/v1/mcp/`.
+- [Публичный MCP и OAuth](../spec/workspace/mcp/openapi.json) описывает `/mcp`, браузерный `/oauth/authorize`, обмен кода и метаданные.
+- [Каталог инструментов](../spec/workspace/mcp/tools.json) задаёт ответ `tools/list` с входными и выходными JSON-схемами. Схемы результата включают ошибки инструмента.
+
+Workspace проверяет действующие права аккаунта на каждый блокнот.
+Браузерное согласие и настройки подключений описаны в задаче
+[frontend #383](https://github.com/Cringe-Driven-Development-Team/frontend/issues/383).
+
 ## Контракт тарифа и использования для BFF
 
 Workspace обслуживает `GET /api/v1/billing/usage` и `GET /api/v1/billing/usage/sessions`.

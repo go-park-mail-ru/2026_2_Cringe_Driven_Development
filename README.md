@@ -90,3 +90,40 @@ Backend проекта «Colab» (Cellestial) команды «Cringe Driven Dev
 </table>
 
 <img src=".github/assets/footer-wave.svg" width="100%" alt="">
+
+## Внешний MCP
+
+Workspace обслуживает инструменты блокнота по MCP Streamable HTTP
+`2025-11-25`. После подключения BFF публичный адрес имеет вид
+`https://<origin-Cellestial>/mcp`. Один экземпляр Workspace регистрирует
+один публичный клиент. Пользователь один раз подтверждает доступ к своим
+блокнотам и блокнотам, которыми с ним поделились. В своих блокнотах доступны
+правка и запуск, в общих доступно чтение.
+
+Codex CLI `0.179.0` на локальном HTTPS-стенде с тестовым согласием
+получил каталог, прочитал и изменил ячейку, затем повторно вошёл после
+имитации истечения токена. Для своей установки замените origin и client ID
+зарегистрированными значениями. Укажите callback в конфигурации Codex.
+
+```toml
+mcp_oauth_callback_port = 38766
+
+[mcp_servers.cellestial]
+url = "https://cellestial.example/mcp"
+
+[mcp_servers.cellestial.oauth]
+client_id = "codex-cellestial"
+callback_url = "http://127.0.0.1:38766/callback"
+```
+
+```bash
+codex mcp login cellestial --scopes notebooks:access
+```
+
+Codex берёт resource из метаданных защищённого ресурса. После согласия
+можно попросить Codex вызвать `list_notebooks` и передать нужный
+`notebook_id` в `read_notebook`, чтобы получить ревизию и порядок ячеек.
+Подключение действует 30 дней. После истечения срока или отзыва
+повторите команду входа. Для локального TLS используйте доверенный CA.
+Конфигурация Workspace и договор с BFF описаны в
+[локальной разработке](docs/local-development.md#внешний-mcp).

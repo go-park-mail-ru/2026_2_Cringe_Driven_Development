@@ -23,6 +23,12 @@ runtime-agent/**/__pycache__/
 runtime-agent/**/*.egg-info/
 
 .agents
-spec/
+spec/*
+!spec/workspace/
+spec/workspace/*
+!spec/workspace/mcp/
+spec/workspace/mcp/*
+!spec/workspace/mcp/catalog.go
+!spec/workspace/mcp/tools.json
 
 .local/

@@ -1,8 +1,33 @@
 package domain
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/google/uuid"
 )
+
+// Причины отказа сохраняют совместимость с ErrConflict для HTTP API.
+var (
+	ErrRevisionConflict    = fmt.Errorf("notebook revision changed: %w", ErrConflict)
+	ErrSourceConflict      = fmt.Errorf("cell source changed: %w", ErrConflict)
+	ErrRuntimeNotReady     = fmt.Errorf("runtime is not ready: %w", ErrConflict)
+	ErrIdempotencyConflict = fmt.Errorf("request parameters changed: %w", ErrConflict)
+	ErrNoCodeCells         = errors.New("notebook has no code cells")
+)
+
+// NotebookBatchRequest связывает Run All с полной редакцией блокнота.
+type NotebookBatchRequest struct {
+	RequestID, ExpectedRevision string
+}
+
+// Validate проверяет ключ и формат штатного токена ревизии.
+func (r NotebookBatchRequest) Validate() error {
+	if !validID(r.RequestID) || len(r.ExpectedRevision) > 128 || !validID(r.ExpectedRevision) {
+		return ErrInvalid
+	}
+	return nil
+}
 
 // MaxQueuedCommands ограничивает общую очередь backend тысячей незавершённых команд, включая инспекции.
 const MaxQueuedCommands = 1000
@@ -38,6 +63,10 @@ type BatchRequest struct {
 	Cells []BatchCell `json:"cells"`
 	// TimeoutSeconds Допустимое время выполнения команды в секундах.
 	TimeoutSeconds float64 `json:"timeout_seconds"`
+	// ExpectedRevision выбирает все code-ячейки под блокировкой блокнота.
+	ExpectedRevision string `json:"expected_revision,omitempty"`
+	// NewRunError проверяется после поиска уже принятого пакета.
+	NewRunError error `json:"-"`
 }
 
 // Batch содержит полный неизменный список принятых execution_ids, включая уже завершённые попытки.

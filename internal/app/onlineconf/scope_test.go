@@ -61,3 +61,43 @@ func testConsumerTLS(scope string) *tls.ConnectionState {
 	cert := &x509.Certificate{DNSNames: []string{scope + ".internal.cellestial.ru"}}
 	return &tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{cert}}, PeerCertificates: []*x509.Certificate{cert}}
 }
+
+// TestWorkspaceActorNeedsMTLSAndKey проверяет доверенную границу запроса флага для MCP.
+func TestWorkspaceActorNeedsMTLSAndKey(t *testing.T) {
+	view := ProductView{entries: map[string]SnapshotEntry{
+		"workspace.notebook_run_all": {Scope: "workspace", Type: "flag", Data: map[string]json.RawMessage{
+			"enabled": json.RawMessage("true"), "rollout_percent": json.RawMessage("0"),
+			"include_users": json.RawMessage(`[{"id":42}]`), "exclude_users": json.RawMessage("[]"),
+		}},
+	}}
+	h := scopedHandler(nil, func(context.Context) (ProductView, error) { return view, nil }, "bff", "workspace")
+	for _, tc := range []struct {
+		peer, key, actor, auth string
+		status                 int
+		enabled                string
+	}{
+		{"workspace", "workspace", "42", "", 200, "true"},
+		{"workspace", "workspace", "43", "", 200, "false"},
+		{"workspace", "wrong", "42", "", 403, ""},
+		{"workspace", "workspace", "42", "Bearer other", 403, ""},
+		{"workspace", "workspace", "not-a-number", "", 400, ""},
+		{"bff", "bff", "42", "", 403, ""},
+		{"", "workspace", "42", "", 403, ""},
+	} {
+		r := httptest.NewRequest("GET", productconfig.ScopePath, nil)
+		r.Header.Set(productconfig.WorkspaceKeyHeader, tc.key)
+		r.Header.Set("X-BFF-Key", tc.key)
+		r.Header.Set(productconfig.WorkspaceActorHeader, tc.actor)
+		if tc.peer != "" {
+			r.TLS = testConsumerTLS(tc.peer)
+		}
+		if tc.auth != "" {
+			r.Header.Set("Authorization", tc.auth)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.status || tc.enabled != "" && w.Body.String() != `{"flags":{"workspace.notebook_run_all":`+tc.enabled+`},"configs":{}}`+"\n" {
+			t.Fatalf("actor status %d, want %d", w.Code, tc.status)
+		}
+	}
+}
