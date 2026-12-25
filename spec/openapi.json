@@ -8598,7 +8598,7 @@
                         "amount_minor": 320000,
                         "currency": "RUB"
                       },
-                      "limit_seconds": 216000,
+                      "limit_seconds": 288000,
                       "resource_profile": {
                         "vcpu_count": 1,
                         "memory_bytes": 2147483648
@@ -8786,7 +8786,7 @@
                     "value": {
                       "id": "4022e160-ecdf-44c1-a88e-124cb9cdfbb1",
                       "plan": "pro",
-                      "limit_seconds": 216000,
+                      "limit_seconds": 288000,
                       "amount_due": {
                         "amount_minor": 320000,
                         "currency": "RUB"
@@ -11021,7 +11021,7 @@
           },
           "limit_seconds": {
             "type": "integer",
-            "description": "Лимит периода. Free 7200 с, Lite 72000 с, Pro 216000 с.",
+            "description": "Лимит периода. Free 7200 с, Lite 72000 с, Pro 288000 с.",
             "format": "int64",
             "minimum": 1
           },

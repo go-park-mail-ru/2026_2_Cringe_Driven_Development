@@ -114,7 +114,7 @@ READY → DELETING → DELETED
 | `RUNTIME_RECONCILE_INTERVAL` | `5m` | период reconcile |
 | `RUNTIME_MAX_CONCURRENT_OPS` | `2` | одновременные операции |
 | `RUNTIME_MAX_ACTIVE` | `3` | активные окружения |
-| `RUNTIME_WARM_POOL_SIZE` | `2` | заранее подготовленные VPS; `0` выключает пул |
+| `RUNTIME_WARM_POOL_SIZE` | `3` | заранее подготовленные VPS; `0` выключает пул |
 | `RUNTIME_ARTIFACTS_DIR` | `/app` | каталог `agent/` и `deploy/runtime/` |
 
 Только для `openstack` (все обязательны):

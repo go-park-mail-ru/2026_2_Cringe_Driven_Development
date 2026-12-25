@@ -1180,7 +1180,7 @@ type BillingUsage struct {
 	DailyUsage  []BillingDailyUsage `json:"daily_usage"`
 	Environment BillingEnvironment  `json:"environment"`
 
-	// LimitSeconds Лимит периода. Free 7200 с, Lite 72000 с, Pro 216000 с.
+	// LimitSeconds Лимит периода. Free 7200 с, Lite 72000 с, Pro 288000 с.
 	LimitSeconds int64 `json:"limit_seconds"`
 
 	// PeriodEnd Исключительный конец периода и дата обновления квоты.
@@ -15347,7 +15347,7 @@ var swaggerSpec = []string{
 	"pZkD6TV0u7RJvwCRcKS4kf4OP+zcrKisrKTSKfGmZFqwdzqeZcysYWUfKTtcOX+RBYtIl7RG+raR8seJ",
 	"Jpi1fGVFs9n/zXvmtbgsjU8yEGsBIo5OBTnwe7SIIJjvdUzskDZ+EcIi+XpMDO9v+Oz7sCEgmMs3nfdS",
 	"c+q40gZpZeBrxiaCpdnVmEDIXvAeO9AP+U12MbRiSGKA4dvgecJb72E0jFRgvyGBUmw/QlRMDlX0ajBK",
-	"EaOI2Qi7WgludHE/ORzSm3+kBnFI/J/JZbOGv00GMf5Ff847FSM3MEJ/dmnIKRkWx9APtGulfIfQ1mix",
+	"EaOI2Qi7WgludHE/ORzSm3+kBnFI/J/JZbOGv00GMf5Ff847FSM3Okp/dmnIKRkWx9APtGulfIfQ1mix",
 	"NSUR8oRlhbwMfL3TVx5/FTv1qFNULD5fsWf1EYHmJXGIYFtLSaeQpWN3TpdjbZh2GQLzx8x16jAXCEIF",
 	"2vU7HhjBBC74CMAhdgT9x95B+w2mRX9Pyz0+SUi18yyEzGUpfBbJrD5pVLULLUZaI+rnKzOg2x2qgFel",
 	"Vm8wAQpCVmPQo86DrBKMVbBRYU4Kvp4+nIU2bjDDID72uB68T4Ud4SOMRrKwCf3dfgNuZGB0MRxL5wns",
@@ -15613,7 +15613,7 @@ var swaggerSpec = []string{
 	"Nd214BWCFT+5eXWi2N3J1SqBL69Fc9bqhYJlFXuJ83RnRfEGtjxnrjfSjESfnlCfvic6IkyAqTXOQ7Z4",
 	"B5VRMss1SUWEkpDtmpDleOF7IclPLANt19qg6UEhtuJYMF5kBcjXrEKlXKylxs7kQB5uVMruWmkrX3Xs",
 	"ghWVmlqJyV71HN3WsWqVulOw8lWnsmLTADasjYqzlV/ecuENcgNDZ4ZGB0eGRtOpW4VqPV8gET2ASssu",
-	"BnJSM8TOY4yV7Gycl2z31MZZdSrRYeYGRroZ52Au236g807lpOP8ome1gsdKD3ci0SYxEBnojG37j6CZ",
+	"BnJSM8TOY4yV7Gycl2z31MZZdSrRYeZGR7sZ52Au236g807lpOP8ome1gsdKD3ci0SYxEBnojG37j6CZ",
 	"OFKesi68Lf8bFmX9WRTIG9EG76lw9/aVHRBZ8C4Ee+Zr+M+dDMJc8Y4AFTj526KjPxxZ41/f/smYdyp6",
 	"0FhEFKjgUXZWWkGjBeJOYX/cDcoyRedwTNLdpzx2ltvpb8NVBBDLqenx7Cf9hvd3FcIWU2Uwr7cVRDYU",
 	"jlbJEW7nyEytWYX1St29ivP4nrozP9IiBwkDbI7VYTJNovNQwCRvN6CurHC7CCJztnhSPY2/EA7D2Nfh",
