@@ -106,7 +106,7 @@ func loadRuntime(lookup func(string) (string, bool)) (RuntimeConfig, error) {
 	r.RootDiskGiB = integer("RUNTIME_ROOT_DISK_GIB", 20)
 	r.MaxConcurrentOps = integer("RUNTIME_MAX_CONCURRENT_OPS", 2)
 	r.MaxActive = integer("RUNTIME_MAX_ACTIVE", 3)
-	r.WarmPoolSize = 2
+	r.WarmPoolSize = 3
 	if r.Provider == "local-docker" {
 		r.WarmPoolSize = 0
 	}

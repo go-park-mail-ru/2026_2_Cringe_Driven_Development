@@ -43,7 +43,7 @@ func TestRuntimeDefaults(t *testing.T) {
 		r.StartupTimeout != 20*time.Minute || r.AnsibleTimeout != 15*time.Minute || r.DrainTimeout != 30*time.Second ||
 		r.DeleteTimeout != 10*time.Minute || r.ReconcileInterval != 5*time.Minute ||
 		r.MaxConcurrentOps != 2 || r.MaxActive != 3 || r.WorkDir != "/var/lib/cellestial/runtime" ||
-		r.AgentVersion != "dev" || r.PythonImage != "cellestial-kernel-python:local" || r.WarmPoolSize != 2 ||
+		r.AgentVersion != "dev" || r.PythonImage != "cellestial-kernel-python:local" || r.WarmPoolSize != 3 ||
 		len(r.SecretsKey) != 32 {
 		t.Fatalf("unexpected defaults: %+v", r)
 	}
