@@ -93,6 +93,33 @@ Backend сохраняет execution_id до отправки. Повтор с �
 `TIMED_OUT`, `CANCELLED`, `UNKNOWN`. UNKNOWN нельзя автоматически повторять.
 После stop, истечения простоя или сбоя новую сессию этот агент не принимает.
 
+## Предустановленные библиотеки
+
+В образе kernel установлены библиотеки из Google Colab: NumPy, pandas, SciPy, scikit-learn,
+Matplotlib, PyTorch (CPU), Transformers, OpenCV и другие. Прямой список —
+`requirements-notebook.in`, полный с зависимостями — `requirements-notebook.txt`. Версии взяты из
+[pip-freeze.txt Colab](https://github.com/googlecolab/backend-info/blob/main/pip-freeze.txt).
+Пакеты Jupyter и их зависимости остаются на версиях `requirements-kernel.txt`.
+
+Образ должен помещаться на диск runtime-VPS: из 20 ГиБ workspace с запасом занимает 9 ГиБ, а
+Docker хранит слои и сжатыми, и распакованными. Поэтому из состава Colab исключены:
+
+- по размеру — TensorFlow и Keras, JAX, Flax и Optax, PySpark (ему нужна и Java), CVXPY, Rasterio,
+  Gradio, Panel и HoloViews, W&B, music21;
+- библиотеки GPU и MKL, клиенты Google Cloud, пакеты самого Colab и ОС, узкие пакеты вроде PySAL,
+  Sphinx и pygame.
+
+Вместо `psycopg2` и `opencv-python` стоят `psycopg2-binary` и `opencv-python-headless` с теми же
+модулями, `ipywidgets` — версии 8. Недостающее ставится через `%pip install` в пределах `/packages`.
+
+После правки `requirements-notebook.in` обновите полный список:
+
+```bash
+cd runtime-agent && uv pip compile requirements-notebook.in -o requirements-notebook.txt \
+  --python-version 3.13 --python-platform x86_64-manylinux_2_36 \
+  --index-strategy unsafe-best-match --emit-index-url --no-emit-package nvidia-nccl-cu13
+```
+
 ## Вывод и события
 
 События содержат `seq`, `session_id`, `execution_id`, `kind`, `timestamp`.

@@ -277,6 +277,35 @@ else:
 
 
 @pytest.mark.docker
+async def test_docker_preinstalled_libraries_import(docker_settings):
+    """Импортируйте библиотеки образа по одной в пределах памяти, процессов и read-only rootfs."""
+    modules = """numpy scipy pandas polars pyarrow duckdb numba sympy statsmodels.api
+        matplotlib.pyplot seaborn plotly.express bokeh.plotting altair plotnine wordcloud
+        sklearn imblearn xgboost lightgbm shap umap hdbscan prophet pymc tsfresh
+        torch torchvision torchaudio transformers datasets sentence_transformers fastai.vision.all
+        nltk spacy en_core_web_sm cv2 skimage albumentations librosa soundfile
+        geopandas rtree tables h5py astropy cvxopt osqp networkx dask.dataframe
+        psycopg2 openpyxl lxml.etree langchain ipywidgets""".split()
+    app = create_app(docker_settings)
+    async with app.router.lifespan_context(app):
+        agent = app.state.agent
+        sid, _ = await new_session(agent)
+        failed = {}
+        for module in modules:
+            code = (
+                "import subprocess, sys\n"
+                f"run = subprocess.run([sys.executable, '-c', 'import {module}'],"
+                " capture_output=True, text=True)\n"
+                "assert run.returncode == 0, (run.returncode, run.stderr[-500:])"
+            )
+            agent.accept(command(module, code))
+            outcome = await completed(agent, sid, module)
+            if outcome["state"] != "SUCCEEDED":
+                failed[module] = outcome["result"]
+        assert not failed
+
+
+@pytest.mark.docker
 async def test_docker_monitoring_reports_kernel_and_tmpfs(docker_settings):
     """Измерьте реальный cgroup и заполнение /workspace через host adapter."""
     from runtime_agent.monitoring import KernelSampler
