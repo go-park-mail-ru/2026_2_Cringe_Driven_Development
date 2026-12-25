@@ -138,7 +138,7 @@ func TestBillingSwitch(t *testing.T) {
 		price             int
 		limit             time.Duration
 	}{
-		{"lite", "pro", "scheduled", 320000, 60 * time.Hour},
+		{"lite", "pro", "scheduled", 320000, 80 * time.Hour},
 		{"pro", "lite", "canceled", 85000, 20 * time.Hour},
 	} {
 		t.Run(scenario.from+"_"+scenario.to, func(t *testing.T) {

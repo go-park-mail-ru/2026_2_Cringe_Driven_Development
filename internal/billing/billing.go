@@ -23,7 +23,7 @@ func catalog() [3]Plan {
 	return [...]Plan{
 		{ID: "free", Name: "Free", Limit: 2 * time.Hour},
 		{ID: "lite", Name: "Lite", Price: 85000, Limit: 20 * time.Hour},
-		{ID: "pro", Name: "Pro", Price: 320000, Limit: 60 * time.Hour},
+		{ID: "pro", Name: "Pro", Price: 320000, Limit: 80 * time.Hour},
 	}
 }
 
