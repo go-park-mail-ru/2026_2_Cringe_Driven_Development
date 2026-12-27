@@ -392,6 +392,39 @@ RUNTIME_TEST_DATABASE_URL='<одноразовая PostgreSQL>' go test \
 
 ## Внешний MCP
 
+Workspace обслуживает инструменты блокнота по MCP Streamable HTTP. BFF публикует endpoint `https://cellestial.ru/mcp`.
+Для одного экземпляра Workspace настраивается один публичный OAuth-клиент.
+При подключении пользователь подтверждает доступ к своим блокнотам и
+блокнотам, которыми с ним явно поделились. Разрешение действует 30 дней.
+У пользователя может быть несколько действующих разрешений для одного клиента.
+Посмотреть и отозвать их можно в профиле в разделе «Доступ внешних приложений».
+
+В своих блокнотах через MCP можно читать и менять исходники существующих
+ячеек, запускать код и читать результаты.
+
+### Подключение Codex
+
+Для подключения к `cellestial.ru` добавьте в конфигурацию Codex:
+
+```toml
+mcp_oauth_callback_port = 38766
+
+[mcp_servers.cellestial]
+url = "https://cellestial.ru/mcp"
+
+[mcp_servers.cellestial.oauth]
+client_id = "codex-cellestial"
+callback_url = "http://127.0.0.1:38766/callback"
+```
+
+Выполните вход и подтвердите доступ в браузере:
+
+```bash
+codex mcp login cellestial --scopes notebooks:access
+```
+
+### Настройка Workspace
+
 Workspace включает маршруты MCP, когда заданы все настройки:
 
 | Настройка | Значение |
@@ -403,7 +436,7 @@ Workspace включает маршруты MCP, когда заданы все 
 
 Перед запуском примените очередную миграцию Workspace штатной
 командой migrate. С нулевым набором настроек существующий Workspace
-запускается без MCP. Пример клиента — в [README](../README.md#внешний-mcp).
+запускается без MCP.
 
 На публичном origin BFF проксирует четыре пути на Workspace mTLS listener:
 `/mcp`, `/oauth/token`, `/.well-known/oauth-protected-resource/mcp` и

@@ -1,14 +1,20 @@
-# Backend Colab
+<h1 align="center">Cellestial</h1>
 
 ![Главная страница Cellestial со списком блокнотов](.github/assets/cellestial-home.png)
 
-Backend проекта «Colab» (Cellestial) команды «Cringe Driven Development»: Go API и агент исполнения Python.
+<div align="center">
+
+Бэкенд аналога Google Colab от команды «Cringe Driven Development»
 
 [![Сервис cellestial.ru](https://img.shields.io/badge/cellestial.ru-7A5AF8?style=for-the-badge&logo=googlechrome&logoColor=white)](https://cellestial.ru)
+[![Организация на GitHub](https://img.shields.io/badge/Организация-24292F?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Cringe-Driven-Development-Team)
 [![Доска задач](https://img.shields.io/badge/Доска_задач-1F6FEB?style=for-the-badge&logo=github&logoColor=white)](https://github.com/orgs/Cringe-Driven-Development-Team/projects/1)
 [![Макеты в Figma](https://img.shields.io/badge/Макеты-F24E1E?style=for-the-badge&logo=figma&logoColor=white)](https://www.figma.com/design/7iaVDGiwzQk2vZIB5ogVlq/Colab)
 [![Документация](https://img.shields.io/badge/Документация-5C73E7?style=for-the-badge&logo=vitepress&logoColor=white)](https://docs.cellestial.ru/documentation/)
+[![Контракт API](https://img.shields.io/badge/Контракт_API-85EA2D?style=for-the-badge&logo=openapiinitiative&logoColor=black)](docs/openapi.md)
 [![Фронтенд](https://img.shields.io/badge/Фронтенд-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://github.com/Cringe-Driven-Development-Team/frontend)
+
+</div>
 
 ## Навигация
 
@@ -18,6 +24,7 @@ Backend проекта «Colab» (Cellestial) команды «Cringe Driven Dev
 - 📚 Документация
   - [Локальная разработка](docs/local-development.md)
   - [Контракт API (OpenAPI)](docs/openapi.md)
+  - [Внешний MCP](docs/local-development.md#внешний-mcp)
   - [Окружения и исполнение Python](docs/runtime-sessions.md)
   - [Метрики backend для Prometheus](docs/monitoring.md)
   - [CI и выкатка](docs/release.md)
@@ -90,34 +97,3 @@ Backend проекта «Colab» (Cellestial) команды «Cringe Driven Dev
 </table>
 
 <img src=".github/assets/footer-wave.svg" width="100%" alt="">
-
-## Внешний MCP
-
-Workspace обслуживает инструменты блокнота по MCP Streamable HTTP. BFF публикует endpoint `https://cellestial.ru/mcp`.
-Для одного экземпляра Workspace настраивается один публичный OAuth-клиент.
-При подключении пользователь подтверждает доступ к своим блокнотам и
-блокнотам, которыми с ним явно поделились. Разрешение действует 30 дней.
-У пользователя может быть несколько действующих разрешений для одного клиента.
-Посмотреть и отозвать их можно в профиле в разделе «Доступ внешних приложений».
-
-В своих блокнотах через MCP можно читать и менять исходники существующих
-ячеек, запускать код и читать результаты.
-
-Для подключения к `cellestial.ru` добавьте в конфигурацию Codex:
-
-```toml
-mcp_oauth_callback_port = 38766
-
-[mcp_servers.cellestial]
-url = "https://cellestial.ru/mcp"
-
-[mcp_servers.cellestial.oauth]
-client_id = "codex-cellestial"
-callback_url = "http://127.0.0.1:38766/callback"
-```
-
-Выполните вход и подтвердите доступ в браузере:
-
-```bash
-codex mcp login cellestial --scopes notebooks:access
-```
